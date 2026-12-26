@@ -726,6 +726,8 @@ body{background:radial-gradient(900px 420px at 0% -8%,rgba(139,92,246,.16),trans
 }
 .lz-row.swept .liq-dist{min-width:0;font-size:10px}
 .lz-row.swept{gap:6px}
+/* manual LONG / SHORT entry buttons hidden */
+.manual-trade-btns,.sig-section:has(.manual-trade-btns){display:none!important}
 </style>
 
 <div id="hdr">
@@ -1591,7 +1593,9 @@ function renderQuickBar(){
   const key=open?'active':(manualEntryDir!==null?'form':'idle');
   if(key!==_qbKey){
     _qbKey=key;
-    if(key==='idle')bar.innerHTML='<button class="qb-long" data-act="long">▲ LONG</button><button class="qb-short" data-act="short">▼ SHORT</button>';
+    bar.style.display=key==='idle'?'none':''; // hidden unless a trade is being set up or is open
+    requestAnimationFrame(()=>{try{drawChart();}catch(e){}});
+    if(key==='idle')bar.innerHTML='';
     else if(key==='form')bar.innerHTML='<button class="qb-cancel" data-act="cancel">✗</button><span class="qb-info" id="qb-info">Drag the lines</span><button class="qb-long" data-act="confirm">✓ CONFIRM</button>';
     else bar.innerHTML='<span class="qb-info" id="qb-info">—</span><button class="qb-close" data-act="close">Close at market</button>';
   }
