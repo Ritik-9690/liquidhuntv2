@@ -974,6 +974,7 @@ const LAYER_DEFS=[
   {k:'lvl',label:'Liquidity levels',sub:'BSL · SSL · equal highs / lows',dot:'#2de0b8'},
   {k:'swept',label:'Swept levels',sub:'Liquidity already taken',dot:'#f0b90b'},
   {k:'fvg',label:'Fair value gaps',sub:'Unfilled 3-candle imbalances',dot:'#a78bfa'},
+  {k:'ob',label:'Order blocks',sub:'Last opposite candle before a structure break',dot:'#38bdf8'},
   {k:'liq',label:'Liquidations',sub:'Red = longs · green = shorts',dot:'#ff5d7e'},
   {k:'fp',label:'Footprint',sub:'Buy × sell volume at every price',dot:'#22d3ee'},
   {k:'cvp',label:'Candle volume profile',sub:'Volume at price inside each candle',dot:'#f0b90b'},
@@ -981,13 +982,13 @@ const LAYER_DEFS=[
   {k:'bos',label:'Market structure',sub:'Break of structure',dot:'#58a6ff'},
   {k:'sr',label:'Support / resistance',sub:'Order-book confirmed zones',dot:'#8fa3b8'},
   {k:'orders',label:'Large orders',sub:'Order-book bubbles',dot:'#6b7d92'}];
-let layers={lvl:true,swept:true,fvg:true,liq:true,fp:false,cvp:false,vpoc:true,bos:true,sr:true,orders:false},lvlCount=2;
+let layers={lvl:true,swept:true,fvg:true,ob:true,liq:true,fp:false,cvp:false,vpoc:true,bos:true,sr:true,orders:false},lvlCount=2;
 try{const o=JSON.parse(localStorage.getItem('lh_layers_v1')||'null');if(o){Object.keys(layers).forEach(k=>{if(o.layers&&typeof o.layers[k]==='boolean')layers[k]=o.layers[k];});if([1,2,3,4].includes(o.n))lvlCount=o.n;}else if(localStorage.getItem('lh_show_liq')==='0')layers.liq=false;}catch(e){}
 function saveLayers(){try{localStorage.setItem('lh_layers_v1',JSON.stringify({layers,n:lvlCount}));}catch(e){}}
 function renderLayersPop(){const el=document.getElementById('layers-pop');if(!el)return;
   el.innerHTML='<div class="lp-hdr"><span>Chart layers</span><button class="lp-x" id="lp-x" aria-label="Close">×</button></div>'
    +LAYER_DEFS.map(d=>`<div class="lp-row${layers[d.k]?' on':''}" data-k="${d.k}"><span class="lp-dot" style="background:${d.dot}"></span><span class="lp-txt"><span class="lp-lbl">${d.label}</span><span class="lp-sub">${d.sub}</span></span><span class="lp-sw"></span></div>`).join('')
-   +'<div class="lp-seg-row"><span class="lp-lbl">Levels &amp; gaps per side</span><span class="lp-seg">'+[1,2,3,4].map(n=>`<button data-n="${n}" class="${n===lvlCount?'on':''}">${n}</button>`).join('')+'</span></div>';}
+   +'<div class="lp-seg-row"><span class="lp-lbl">Levels, gaps &amp; blocks per side</span><span class="lp-seg">'+[1,2,3,4].map(n=>`<button data-n="${n}" class="${n===lvlCount?'on':''}">${n}</button>`).join('')+'</span></div>';}
 function onFpToggle(on){if(on){fpPrevN=viewN;const pw=(chartLayout&&chartLayout.plotW)||300;viewN=Math.max(4,Math.floor(pw/64));viewEnd=0;fpBackfill();}else{viewN=fpPrevN||120;}}
 function initLayers(){const btn=document.getElementById('layers-btn'),pop=document.getElementById('layers-pop');if(!btn||!pop)return;
   const close=()=>{pop.classList.remove('open');btn.classList.remove('on');};
@@ -1144,7 +1145,7 @@ function getMS(){if(!_msCache||Date.now()-_msT>CACHE_TTL){_msCache=calcMarketStr
 function getSR(){if(!_srCache||Date.now()-_srT>CACHE_TTL){_srCache=calcSR(candles.slice(-150));_srT=Date.now();}return _srCache;}
 function getLZ(){if(!_lzCache||Date.now()-_lzT>CACHE_TTL){_lzCache=calcLiquidityZones();_lzT=Date.now();}return _lzCache;}
 let _fvgCache=null,_fvgT=0;
-function clearAnalysisCache(){_vpCache=null;_msCache=null;_srCache=null;_lzCache=null;_fvgCache=null;}
+function clearAnalysisCache(){_vpCache=null;_msCache=null;_srCache=null;_lzCache=null;_fvgCache=null;_obCache=null;}
 
 async function loadAllBinancePairs(){
   const countEl=document.getElementById('coin-panel-count');
@@ -1274,6 +1275,54 @@ function drawFVG(ctx,p2y,cW,cAH){
     const txt=(g.bull?'FVG ▲ ':'FVG ▼ ')+fmtP(g.lo)+'–'+fmtP(g.hi);ctx.font='8px monospace';ctx.textAlign='left';
     const tw=ctx.measureText?ctx.measureText(txt).width:80,tx=Math.min(x0+4,Math.max(2,x1-tw-6)),ty=h>=13?top+10:Math.max(9,top-3);
     ctx.fillStyle='rgba(11,15,28,.7)';ctx.fillRect(tx-2,ty-8,tw+4,11);ctx.fillStyle=`rgba(${rgb},.95)`;ctx.fillText(txt,tx,ty);
+  });
+}
+// Order block = last opposite candle before an impulsive move that CLOSES beyond a swing high / low.
+// Tested = price came back into the zone. Removed once a candle closes through the far side.
+let _obCache=null,_obT=0;
+function calcOB(){
+  const src=zoneSource();if(!src||src.length<30||!livePrice)return[];
+  const LB=3,n=src.length,last=n-1,from=Math.max(LB,n-400); // src[last] is still forming
+  let sum=0,cnt=0;for(let i=Math.max(0,last-60);i<last;i++){sum+=Math.abs(src[i].c2-src[i].o);cnt++;}
+  const avgBody=cnt?sum/cnt:0,found=[];let sh=null,sl=null;
+  const pivot=(k,isHigh)=>{for(let j=1;j<=LB;j++){if(isHigh?(src[k-j].h>=src[k].h||src[k+j].h>=src[k].h):(src[k-j].l<=src[k].l||src[k+j].l<=src[k].l))return false;}return true;};
+  const build=(pv,i,bull)=>{
+    let m=pv+1;for(let q=pv+1;q<=i;q++)if(bull?src[q].l<src[m].l:src[q].h>src[m].h)m=q;
+    let o=-1;for(let q=m;q>=Math.max(0,m-5);q--)if(bull?src[q].c2<src[q].o:src[q].c2>src[q].o){o=q;break;}
+    if(o<0||o>=i)return;
+    let impulse=false;for(let q=o+1;q<=i;q++)if((bull?src[q].c2-src[q].o:src[q].o-src[q].c2)>=avgBody*1.5){impulse=true;break;}
+    if(!impulse)return;
+    const lo=src[o].l,hi=src[o].h;let touched=false;
+    for(let j=i+1;j<n;j++){
+      if(j<last&&(bull?src[j].c2<lo:src[j].c2>hi))return;
+      if(bull?src[j].l<=hi:src[j].h>=lo)touched=true;
+    }
+    found.push({bull,t:src[o].t,lo,hi,mid:(lo+hi)/2,touched});
+  };
+  for(let i=from;i<last;i++){
+    const k=i-LB;
+    if(k>=LB){if(pivot(k,true))sh=k;if(pivot(k,false))sl=k;}
+    if(sh!==null&&src[i].c2>src[sh].h){build(sh,i,true);sh=null;}
+    if(sl!==null&&src[i].c2<src[sl].l){build(sl,i,false);sl=null;}
+  }
+  // newest first, drop older blocks that overlap a newer one of the same side, then keep the nearest
+  const keep=[];found.reverse().forEach(z=>{if(!keep.some(q=>q.bull===z.bull&&z.lo<=q.hi&&z.hi>=q.lo))keep.push(z);});
+  const near=b=>keep.filter(z=>z.bull===b).sort((a,c)=>Math.abs(a.mid-livePrice)-Math.abs(c.mid-livePrice)).slice(0,lvlCount);
+  return[...near(true),...near(false)];
+}
+function getOB(){if(!_obCache||Date.now()-_obT>CACHE_TTL){_obCache=calcOB();_obT=Date.now();}return _obCache;}
+function drawOB(ctx,p2y,cW,cAH){
+  const z=getOB();if(!z.length)return;const L=chartLayout,vis=L.vis||[],sw=L.slotW;if(!vis.length)return;
+  z.forEach(g=>{
+    const y1=p2y(g.hi),y2=p2y(g.lo);if(y2<0||y1>cAH)return;
+    let i=vis.findIndex(c=>c.t===g.t);if(i<0){if(g.t>vis[vis.length-1].t)return;i=0;}
+    const x0=i*sw,top=Math.max(0,y1),h=Math.max(2,Math.min(cAH,y2)-top),rgb=g.bull?'56,189,248':'251,146,60';
+    ctx.fillStyle=`rgba(${rgb},${g.touched?.08:.16})`;ctx.fillRect(x0,top,cW-x0,h);
+    ctx.strokeStyle=`rgba(${rgb},${g.touched?.35:.65})`;ctx.lineWidth=1;ctx.setLineDash([]);ctx.strokeRect(x0,top,cW-x0,h);
+    ctx.fillStyle=`rgba(${rgb},.95)`;ctx.fillRect(x0,top,3,h);
+    const txt=(g.bull?'OB ▲ ':'OB ▼ ')+fmtP(g.lo)+'–'+fmtP(g.hi)+(g.touched?' · tested':'');ctx.font='8px monospace';ctx.textAlign='left';
+    const tw=ctx.measureText(txt).width,tx=Math.max(2,cW-tw-6),ty=h>=24?top+h-4:Math.min(cAH-2,top+h+9);
+    ctx.fillStyle='rgba(11,15,28,.75)';ctx.fillRect(tx-2,ty-8,tw+4,11);ctx.fillStyle=`rgba(${rgb},.98)`;ctx.fillText(txt,tx,ty);
   });
 }
 function drawSweptZones(ctx,p2y,cW,cAH){
@@ -1454,6 +1503,7 @@ function drawChart(){
   if(layers.sr)drawConfirmedSR(ctx,getSR(),p2y,cW,cAH);
   if(layers.bos)drawBOS(ctx,getMS(),p2y,cW,cAH);
   if(layers.fvg)drawFVG(ctx,p2y,cW,cAH);
+  if(layers.ob)drawOB(ctx,p2y,cW,cAH);
   if(layers.lvl)drawLiquidityZones(ctx,p2y,cW,cAH);
   if(layers.swept)drawSweptZones(ctx,p2y,cW,cAH);
   if(layers.cvp&&!fpMode&&slotW>=9)drawCVP(ctx,p2y,cW,cAH);
