@@ -743,6 +743,11 @@ body{background:radial-gradient(900px 420px at 0% -8%,rgba(139,92,246,.16),trans
 .idea ol{margin:0;padding-left:18px}.idea li{margin-bottom:5px}
 .idea-x{margin:8px 10px;font:11px var(--font-ui);color:#7a8fa4}
 .idea-none{padding:24px 16px;text-align:center;color:#9fb0c3;font:13px/1.6 var(--font-ui)}
+#lh-past,#lh-rv-x{position:absolute;left:8px;top:100px;z-index:6;padding:7px 11px;border-radius:9px;border:1px solid #2b3a5c;background:rgba(17,24,45,.9);color:#cfd8e3;font:700 11px var(--font-ui);cursor:pointer}
+#lh-rv-x{display:none;top:138px;border-color:#facc15;color:#facc15}
+.lh-row{cursor:pointer}.lh-tap{font-size:10px;color:#7a8fa4;margin-top:4px}
+#lh-bar{position:absolute;left:8px;top:20px;right:74px;z-index:6;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
+#lh-bar button{position:static!important;pointer-events:auto;padding:6px 9px!important}
 </style>
 
 <div id="hdr">
@@ -794,7 +799,7 @@ body{background:radial-gradient(900px 420px at 0% -8%,rgba(139,92,246,.16),trans
       <button id="mobile-panel-btn">📊 Analysis</button>
     </div>
     <div id="layers-pop" role="dialog" aria-label="Chart layers"></div>
-    <div id="chart-body"><button id="lh-watch" type="button">🎯 WATCH</button><button id="lh-why" type="button">💡 IDEAS</button><canvas id="chart-cv"></canvas><canvas id="crosshair-cv"></canvas><button id="jump-latest" aria-label="Jump to latest candle">Latest ›</button></div>
+    <div id="chart-body"><div id="lh-bar"><button id="lh-watch" type="button">🎯 WATCH</button><button id="lh-why" type="button">💡 IDEAS</button><button id="lh-past" type="button">⏪ PAST</button><button id="lh-rv-x" type="button">✕ Close replay</button></div><canvas id="chart-cv"></canvas><canvas id="crosshair-cv"></canvas><button id="jump-latest" aria-label="Jump to latest candle">Latest ›</button></div>
   </div>
   <div id="signals-panel">
     <div class="panel-handle" id="panel-handle"></div>
@@ -855,6 +860,7 @@ body{background:radial-gradient(900px 420px at 0% -8%,rgba(139,92,246,.16),trans
     </div>
     <div class="log-tabs">
       <button class="log-tab" data-tab="ideas">💡 IDEAS</button>
+      <button class="log-tab" data-tab="past">⏪ PAST</button>
       <button class="log-tab active" data-tab="active">⬤ ACTIVE</button>
       <button class="log-tab" data-tab="history">HISTORY</button>
       <button class="log-tab" data-tab="stats">STATISTICS</button>
@@ -1451,7 +1457,7 @@ function resolveLogEntry(e,outcome,exitPrice){e.outcome=outcome;e.exitPrice=exit
 function updateLogButtonUI(){const btn=document.getElementById('log-btn'),cEl=document.getElementById('log-count'),total=tradeLog.length,active=tradeLog.filter(e=>!e.outcome).length;if(btn)btn.classList.toggle('has-active',active>0);if(cEl){cEl.textContent=total;cEl.classList.toggle('show',total>0);}}
 function openLogModal(){logModalOpen=true;document.getElementById('log-modal').classList.add('open');renderLogModal();}
 function closeLogModal(){logModalOpen=false;document.getElementById('log-modal').classList.remove('open');}
-function renderLogModal(){const wins=tradeLog.filter(e=>e.outcome==='T1_HIT'||e.outcome==='T2_HIT').length,losses=tradeLog.filter(e=>e.outcome==='SL_HIT').length,wr=Math.round(wins/Math.max(wins+losses,1)*100),pills=document.getElementById('log-summary-pills');if(pills)pills.innerHTML=(wins>0?`<span class="log-summary-pill win">✓ ${wins} Wins</span>`:'')+( losses>0?`<span class="log-summary-pill loss">✗ ${losses} Losses</span>`:'')+((wins+losses)>0?`<span class="log-summary-pill rate">${wr}% Rate</span>`:'');const content=document.getElementById('log-content');if(!content)return;switch(logActiveTab){case'ideas':content.innerHTML=renderIdeas();break;case'active':content.innerHTML=renderLogActive();break;case'history':content.innerHTML=renderLogHistory();break;case'stats':content.innerHTML=renderLogStats();break;}}
+function renderLogModal(){const wins=tradeLog.filter(e=>e.outcome==='T1_HIT'||e.outcome==='T2_HIT').length,losses=tradeLog.filter(e=>e.outcome==='SL_HIT').length,wr=Math.round(wins/Math.max(wins+losses,1)*100),pills=document.getElementById('log-summary-pills');if(pills)pills.innerHTML=(wins>0?`<span class="log-summary-pill win">✓ ${wins} Wins</span>`:'')+( losses>0?`<span class="log-summary-pill loss">✗ ${losses} Losses</span>`:'')+((wins+losses)>0?`<span class="log-summary-pill rate">${wr}% Rate</span>`:'');const content=document.getElementById('log-content');if(!content)return;switch(logActiveTab){case'past':content.innerHTML=renderPast();break;case'ideas':content.innerHTML=renderIdeas();break;case'active':content.innerHTML=renderLogActive();break;case'history':content.innerHTML=renderLogHistory();break;case'stats':content.innerHTML=renderLogStats();break;}}
 function renderLogActive(){const e=activeLogEntry||tradeLog.find(x=>!x.outcome);if(!e)return`<div class="log-active-empty">No active trade.<br>Use the ▲ LONG or ▼ SHORT buttons to enter.</div>`;const isLong=e.direction==='LONG',age=Math.round((Date.now()-e.lockedAt)/1000),ageStr=age>=3600?`${Math.floor(age/3600)}h ${Math.floor((age%3600)/60)}m`:age>=60?`${Math.floor(age/60)}m ${age%60}s`:`${age}s`,pricePct=livePrice?((livePrice-e.entry)/e.entry*100)*(isLong?1:-1):0;const levelStatus=(lvl,isStop)=>{if(!lvl||!livePrice)return'<span class="las-level-status watching">—</span>';const hit=isStop?((isLong&&livePrice<=lvl.price)||(!isLong&&livePrice>=lvl.price)):((isLong&&livePrice>=lvl.price)||(!isLong&&livePrice<=lvl.price));if(hit)return`<span class="las-level-status ${isStop?'sl-hit':'hit'}">${isStop?'✗ HIT':'✓ HIT'}</span>`;const dist=Math.abs((lvl.price-livePrice)/livePrice*100).toFixed(2);return`<span class="las-level-status watching">${dist}% away</span>`;};const mfeMax=Math.max(e.t1?Math.abs(parseFloat(e.t1.pct))*2:2,2),ob=e.ob||{};return`<div class="log-active-setup"><div class="las-header"><span class="las-dir-badge ${isLong?'long':'short'}">${isLong?'▲ LONG':'▼ SHORT'}</span><span class="las-coin">${e.coin}</span><span class="las-meta">${e.tf} · Entry ${fmtP(e.entry)}</span><span class="las-score">📌 MANUAL</span><span class="las-age">Open ${ageStr}${livePrice?` · Now ${fmtP(livePrice)} (${pricePct>=0?'+':''}${pricePct.toFixed(2)}%)`:''}${e.rr?' · R/R '+e.rr+':1':''}</span></div><div class="las-grid"><div class="las-levels"><div class="las-levels-title">Trade Levels — drag on chart to adjust</div>${e.t1?`<div class="las-level-row"><span class="las-level-icon">🎯</span><div class="las-level-info"><span class="las-level-pct pos">${e.t1.pct>0?'+':''}${e.t1.pct}%</span><span class="las-level-px">${fmtP(e.t1.price)}</span><span class="las-level-lbl">Take Profit</span></div>${levelStatus(e.t1,false)}</div>`:''}${e.t2?`<div class="las-level-row"><span class="las-level-icon">🎯</span><div class="las-level-info"><span class="las-level-pct pos">${e.t2.pct>0?'+':''}${e.t2.pct}%</span><span class="las-level-px">${fmtP(e.t2.price)}</span><span class="las-level-lbl">TP2</span></div>${levelStatus(e.t2,false)}</div>`:''}${e.sl?`<div class="las-level-row"><span class="las-level-icon">🛡</span><div class="las-level-info"><span class="las-level-pct neg">${e.sl.pct>0?'+':''}${e.sl.pct}%</span><span class="las-level-px">${fmtP(e.sl.price)}</span><span class="las-level-lbl">Stop Loss</span></div>${levelStatus(e.sl,true)}</div>`:''}</div><div class="las-context"><div class="las-ctx-title">Market Context at Entry</div><div class="las-ctx-row"><span class="las-ctx-lbl">Structure</span><span class="las-ctx-val">${e.structure||'—'}</span></div><div class="las-ctx-row"><span class="las-ctx-lbl">BOS</span><span class="las-ctx-val">${ob.bos?fmtP(ob.bos)+' ('+ob.bosDir+')':'—'}</span></div><div class="las-ctx-row"><span class="las-ctx-lbl">Swing High</span><span class="las-ctx-val">${ob.swingHigh?fmtP(ob.swingHigh):'—'}</span></div><div class="las-ctx-row"><span class="las-ctx-lbl">Swing Low</span><span class="las-ctx-val">${ob.swingLow?fmtP(ob.swingLow):'—'}</span></div><div class="las-ctx-row"><span class="las-ctx-lbl">VPOC</span><span class="las-ctx-val">${ob.vpoc?fmtP(ob.vpoc):'—'}</span></div><div class="las-ctx-row"><span class="las-ctx-lbl">VAH / VAL</span><span class="las-ctx-val">${ob.vah?fmtP(ob.vah)+' / '+fmtP(ob.val):'—'}</span></div><div class="las-ctx-row"><span class="las-ctx-lbl">ATR</span><span class="las-ctx-val">${e.atr?.toFixed(2)}%/${e.tf}</span></div></div><div class="las-excursion"><div class="las-exc-title">Excursion Tracker</div><div class="las-exc-row"><span class="las-exc-lbl">MFE ▲</span><div class="las-exc-bar-wrap"><div class="las-exc-bar mfe" style="width:${Math.min(100,(e.mfe||0)/mfeMax*100)}%"></div></div><span class="las-exc-val mfe">+${(e.mfe||0).toFixed(2)}%</span></div><div class="las-exc-row"><span class="las-exc-lbl">MAE ▼</span><div class="las-exc-bar-wrap"><div class="las-exc-bar mae" style="width:${Math.min(100,(e.mae||0)/mfeMax*100)}%"></div></div><span class="las-exc-val mae">-${(e.mae||0).toFixed(2)}%</span></div></div></div></div>`;}
 function renderLogHistory(){if(tradeLog.length===0)return'<div class="log-history-empty">No trades logged yet.</div>';const oLbl=o=>{if(!o)return'<span class="log-outcome-badge active">● ACTIVE</span>';if(o==='T2_HIT')return'<span class="log-outcome-badge t2">✓✓ T2 HIT</span>';if(o==='T1_HIT')return'<span class="log-outcome-badge t1">✓ T1 HIT</span>';if(o==='SL_HIT')return'<span class="log-outcome-badge sl">✗ SL HIT</span>';if(o==='MANUAL_CLOSE')return'<span class="log-outcome-badge closed">○ CLOSED</span>';return'<span class="log-outcome-badge exp">— EXPIRED</span>';};const rows=tradeLog.map((e,i)=>{const d=new Date(e.lockedAt),ts=`${d.getDate()}/${d.getMonth()+1} ${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`,isWin=e.outcome==='T1_HIT'||e.outcome==='T2_HIT',isLoss=e.outcome==='SL_HIT',pl=e.exitPct!=null?`<span class="log-pl ${e.exitPct>=0?'pos':'neg'}">${e.exitPct>=0?'+':''}${e.exitPct.toFixed(2)}%</span>`:'—';return`<tr class="${isWin?'win-row':isLoss?'loss-row':''}"><td style="color:var(--text3)">#${tradeLog.length-i}</td><td style="color:var(--text3)">${ts}</td><td style="font-weight:700;color:var(--text)">${e.coin}</td><td style="color:var(--text2)">${e.tf}</td><td class="log-td-dir ${e.direction.toLowerCase()}">${e.direction==='LONG'?'▲ LONG':'▼ SHORT'}</td><td>${fmtP(e.entry)}</td><td style="color:var(--green2)">${e.t1?(e.t1.pct>0?'+':'')+e.t1.pct+'%':'—'}</td><td style="color:var(--green2)">${e.t2?(e.t2.pct>0?'+':'')+e.t2.pct+'%':'—'}</td><td style="color:var(--red2)">${e.sl?(e.sl.pct>0?'+':'')+e.sl.pct+'%':'—'}</td><td style="color:var(--yellow2)">${e.rr?e.rr+':1':'—'}</td><td>${oLbl(e.outcome)}</td><td>${pl}</td></tr>`;}).join('');return`<table class="log-history-table"><thead><tr><th>#</th><th>Time</th><th>Coin</th><th>TF</th><th>Dir</th><th>Entry</th><th>TP</th><th>TP2</th><th>SL</th><th>R/R</th><th>Outcome</th><th>P/L</th></tr></thead><tbody>${rows}</tbody></table>`;}
 const FEE_PCT=0.08;
@@ -1730,6 +1736,69 @@ function lhOpenIdeas(){logActiveTab='ideas';document.querySelectorAll('.log-tab'
   b.addEventListener('click',e=>{e.stopPropagation();lhOpenIdeas();});
   setInterval(()=>{if(logModalOpen&&logActiveTab==='ideas')renderLogModal();},5000);
 })();
+// ── Past trades: replay candle by candle, using only what was known at the time
+const LH_FEE=0.001; // assumed round-trip fee, share of price
+let lhPast=[],lhPastKey='',lhReview=null;
+function lhBacktest(src){
+  const trades=[],seen=new Set(),n=src.length;
+  for(let j=60;j<n;j++){
+    const c=src[j],hist=src.slice(Math.max(0,j-250),j);
+    hist.push({t:c.t,o:c.o,h:c.o,l:c.o,c2:c.o,v:0}); // only the open of this candle is known yet
+    for(const z of lhFindSetups(hist,c.o)){
+      const key=z.dir+'|'+z.t;if(seen.has(key))continue;
+      const L=z.dir==='LONG';let entry;
+      if(z.state==='go')entry=c.o;
+      else{const edge=L?z.hi:z.lo;if(L?c.l>edge:c.h<edge)continue;entry=edge;}
+      seen.add(key);
+      const risk=L?entry-z.stop:z.stop-entry,rr=(L?z.target-entry:entry-z.target)/risk;
+      if(risk<=0||rr<1.5)continue;
+      const tr={...z,entry,rr,at:c.t,result:'open',exitT:0,r:0};
+      for(let q=j;q<n;q++){
+        const k=src[q];
+        if(L?k.l<=z.stop:k.h>=z.stop){tr.result='loss';tr.r=-1;}       // stop and target in one candle = loss
+        else if(q>j&&q<n&&(L?k.h>=z.target:k.l<=z.target)){tr.result='win';tr.r=rr;}
+        else continue;
+        tr.exitT=k.t;tr.r-=entry*LH_FEE/risk;break;
+      }
+      trades.push(tr);
+    }
+  }
+  return trades.reverse();
+}
+function lhWhen(t){return new Date(t).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});}
+function renderPast(){
+  const src=zoneSource();if(zoneBase.length<60||!src||src.length<80)return'<div class="idea-none">Not enough candles loaded yet for a replay.</div>';
+  const key=sym+'|'+chartInterval+'|'+src.length+'|'+src[src.length-1].t;
+  if(key!==lhPastKey){lhPast=lhBacktest(src);lhPastKey=key;}
+  const name=sym.toUpperCase()+' · '+chartInterval,w=lhPast.filter(t=>t.result==='win').length,l=lhPast.filter(t=>t.result==='loss').length,net=lhPast.reduce((a,t)=>a+t.r,0);
+  const head=`<div class="idea-x">${name} · last ${src.length} candles, since ${lhWhen(src[0].t)}</div>`;
+  if(!lhPast.length)return head+'<div class="idea-none">No trades matched the rules in this stretch.</div>';
+  return head+`<div class="idea idea-sum"><div class="idea-lv"><span>Trades<b>${lhPast.length}</b></span><span>Won / lost<b>${w} / ${l}</b></span><span>Win rate<b>${w+l?Math.round(w/(w+l)*100)+'%':'—'}</b></span><span>Net of fees<b style="color:${net>=0?'#2de0b8':'#ff5d7e'}">${fmtR(net,1)}</b></span></div></div>`
+   +lhPast.map((t,i)=>`<div class="idea lh-row ${t.dir==='LONG'?'long':'short'}" data-i="${i}"><div class="idea-h"><b>${t.dir==='LONG'?'▲':'▼'} ${t.dir} · ${lhWhen(t.at)}</b><span>${t.result==='win'?'✅ '+fmtR(t.r,1):t.result==='loss'?'❌ '+fmtR(t.r,1):'⏳ Still open'}</span></div>
+     <div>${t.kind==='breaker'?'Sweep + breaker block':'CHoCH + FVG / order block'} · Entry ${fmtP(t.entry)} · Stop ${fmtP(t.stop)} · Target ${fmtP(t.target)}</div><div class="lh-tap">Tap to see it on the chart</div></div>`).join('')
+   +'<div class="idea-x">1R = the amount risked to the stop. Fees assumed 0.1% round trip; slippage and funding not included. Past results do not predict future ones.</div>';
+}
+function lhShowTrade(t){
+  const i=candles.findIndex(c=>c.t===t.at);
+  if(i<0){alert('That trade is older than the candles on the chart. Try a higher timeframe view or check it on the exchange.');return;}
+  lhReview={...t,scope:sym+'|'+chartInterval};viewEnd=Math.max(0,candles.length-i-Math.round(viewN/2));
+  closeLogModal();document.getElementById('lh-rv-x').style.display='block';scheduleDraw();
+}
+function lhDrawReview(ctx,p2y,cW,cAH){
+  const t=lhReview,x=document.getElementById('lh-rv-x');if(!t)return;
+  if(t.scope!==sym+'|'+chartInterval){lhReview=null;x.style.display='none';return;}
+  [['ENTRY',t.entry,'#facc15'],['STOP',t.stop,'#ff5d7e'],['TARGET',t.target,'#2de0b8']].forEach(([lab,pr,col])=>{const y=p2y(pr);if(y<0||y>cAH)return;ctx.strokeStyle=col;ctx.lineWidth=1.2;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(cW,y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=col;ctx.font='bold 9px monospace';ctx.textAlign='right';ctx.fillText(lab+' '+fmtP(pr),cW-4,y-4);});
+  const vis=chartLayout.vis||[],sw=chartLayout.slotW;
+  [[t.at,t.entry,'IN'],[t.exitT,t.result==='win'?t.target:t.stop,'OUT']].forEach(([tm,pr,lab])=>{const i=vis.findIndex(c=>c.t===tm);if(i<0)return;const xx=i*sw+sw/2,y=p2y(pr);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(xx,y,3.5,0,Math.PI*2);ctx.fill();ctx.font='bold 9px monospace';ctx.textAlign='center';ctx.fillText(lab,xx,y+13);});
+}
+function lhOpenPast(){logActiveTab='past';document.querySelectorAll('.log-tab').forEach(b=>b.classList.toggle('active',b.dataset.tab==='past'));openLogModal();}
+(function(){
+  const b=document.getElementById('lh-past'),x=document.getElementById('lh-rv-x');
+  [b,x].forEach(el=>['pointerdown','mousedown','touchstart'].forEach(ev=>el.addEventListener(ev,e=>e.stopPropagation(),{passive:true})));
+  b.addEventListener('click',e=>{e.stopPropagation();lhOpenPast();});
+  x.addEventListener('click',e=>{e.stopPropagation();lhReview=null;x.style.display='none';viewEnd=0;scheduleDraw();});
+  document.getElementById('log-content').addEventListener('click',e=>{const r=e.target.closest('.lh-row');if(r&&lhPast[+r.dataset.i])lhShowTrade(lhPast[+r.dataset.i]);});
+})();
 function lhScan(){
   const btn=document.getElementById('lh-watch');if(!btn)return;
   if(!lhOn){btn.textContent='🎯 WATCH';return;}
@@ -1742,6 +1811,7 @@ function lhScan(){
   if(lhBest&&lhBest.state==='go'){const key=scope+'|'+lhBest.dir+'|'+lhBest.t;if(!lhSeen.has(key)){lhSeen.add(key);lhAlert(lhBest);}}
 }
 function lhDrawWatch(ctx,p2y,cW,cAH){
+  lhDrawReview(ctx,p2y,cW,cAH);
   if(!lhOn||!lhBest||lhScope!==sym+'|'+chartInterval)return;const z=lhBest,y1=p2y(z.hi),y2=p2y(z.lo);if(y2<0||y1>cAH)return;
   ctx.fillStyle='rgba(250,204,21,.12)';ctx.fillRect(0,y1,cW,y2-y1);ctx.strokeStyle='rgba(250,204,21,.9)';ctx.setLineDash([5,4]);ctx.lineWidth=1;ctx.strokeRect(0,y1,cW,y2-y1);ctx.setLineDash([]);
   ctx.fillStyle='#facc15';ctx.font='bold 9px monospace';ctx.textAlign='left';ctx.fillText(z.dir+' entry zone',6,y1-4);
