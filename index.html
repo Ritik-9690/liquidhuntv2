@@ -728,6 +728,12 @@ body{background:radial-gradient(900px 420px at 0% -8%,rgba(139,92,246,.16),trans
 .lz-row.swept{gap:6px}
 /* manual LONG / SHORT entry buttons hidden */
 .manual-trade-btns,.sig-section:has(.manual-trade-btns){display:none!important}
+#lh-watch{position:absolute;left:8px;top:24px;z-index:6;padding:7px 11px;border-radius:9px;border:1px solid #2b3a5c;background:rgba(17,24,45,.9);color:#cfd8e3;font:700 11px var(--font-ui);cursor:pointer}
+#lh-watch.on{border-color:#facc15;color:#facc15}
+#lh-alert{display:none;position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 10px);width:min(92vw,380px);z-index:9999;padding:12px 14px;border-radius:12px;border:2px solid;background:#0e1424;color:#e6edf7;font:12px var(--font-ui)}
+#lh-alert.show{display:flex;flex-direction:column;gap:5px}
+#lh-alert.long{border-color:#2de0b8}#lh-alert.short{border-color:#ff5d7e}
+#lh-alert b{font-size:16px}#lh-alert button{margin-top:4px;padding:8px;border-radius:8px;border:1px solid #2b3a5c;background:#1a2440;color:#fff;font-weight:700}
 </style>
 
 <div id="hdr">
@@ -779,7 +785,7 @@ body{background:radial-gradient(900px 420px at 0% -8%,rgba(139,92,246,.16),trans
       <button id="mobile-panel-btn">📊 Analysis</button>
     </div>
     <div id="layers-pop" role="dialog" aria-label="Chart layers"></div>
-    <div id="chart-body"><canvas id="chart-cv"></canvas><canvas id="crosshair-cv"></canvas><button id="jump-latest" aria-label="Jump to latest candle">Latest ›</button></div>
+    <div id="chart-body"><button id="lh-watch" type="button">🎯 WATCH</button><canvas id="chart-cv"></canvas><canvas id="crosshair-cv"></canvas><button id="jump-latest" aria-label="Jump to latest candle">Latest ›</button></div>
   </div>
   <div id="signals-panel">
     <div class="panel-handle" id="panel-handle"></div>
@@ -1506,6 +1512,7 @@ function drawChart(){
   if(layers.bos)drawBOS(ctx,getMS(),p2y,cW,cAH);
   if(layers.fvg)drawFVG(ctx,p2y,cW,cAH);
   if(layers.ob)drawOB(ctx,p2y,cW,cAH);
+  if(window.lhDrawWatch)lhDrawWatch(ctx,p2y,cW,cAH);
   if(layers.lvl)drawLiquidityZones(ctx,p2y,cW,cAH);
   if(layers.swept)drawSweptZones(ctx,p2y,cW,cAH);
   if(layers.cvp&&!fpMode&&slotW>=9)drawCVP(ctx,p2y,cW,cAH);
@@ -1619,6 +1626,94 @@ loadTradeLog();
 initChartInteraction();
 startCandleTimer();
 loadAllBinancePairs().then(()=>{resetAndConnect();refreshAllPrices();});
+</script>
+<div id="lh-alert" role="alert"></div>
+<script>
+// ── Setup watcher ─────────────────────────────────────────────
+// Rules run on CLOSED candles; only the retest uses the live price.
+// Shorts are found by flipping prices upside down and running the same long rules.
+function lhFindSetups(src,price){
+  const n=src.length,last=n-1,LB=3;if(n<60||!price)return[];
+  const scan=(s,px)=>{
+    let atr=0,body=0,c=0;for(let i=Math.max(1,last-50);i<last;i++){atr+=s[i].h-s[i].l;body+=Math.abs(s[i].c2-s[i].o);c++;}atr/=c;body/=c;
+    const piv=(k,hi)=>{for(let j=1;j<=LB;j++){if(hi?(s[k-j].h>=s[k].h||s[k+j].h>s[k].h):(s[k-j].l<=s[k].l||s[k+j].l<s[k].l))return false;}return true;};
+    const H=[],L=[],out=[];for(let k=LB;k<last-LB;k++){if(piv(k,true))H.push(k);if(piv(k,false))L.push(k);}
+    for(let i=Math.max(LB*4,last-60);i<last;i++){
+      const hs=H.filter(k=>k+LB<i);if(hs.length<2)continue;
+      const h=hs[hs.length-1],ph=hs[hs.length-2];
+      if(!(s[i].c2>s[h].h&&s[i-1].c2<=s[h].h))continue;          // structure break on this candle
+      let m=h+1;for(let q=h+1;q<=i;q++)if(s[q].l<s[m].l)m=q;
+      const prior=L.filter(k=>k<h);if(!prior.length)continue;const pl=s[prior[prior.length-1]].l;
+      let push=false;for(let q=m;q<=i;q++)if(s[q].c2-s[q].o>=body*1.5)push=true;if(!push)continue;
+      let fvg=null;for(let k=Math.max(2,m+1);k<=Math.min(i+1,last-1);k++){const g=s[k].l-s[k-2].h;if(g>=atr*.2&&(!fvg||g>fvg.hi-fvg.lo))fvg={lo:s[k-2].h,hi:s[k].l};}
+      let kind,lo,hi,hasFvg=false;
+      if(s[m].l<pl){ // old low swept first -> breaker block
+        let o=-1;for(let q=h;q>=Math.max(0,h-5);q--)if(s[q].c2>s[q].o){o=q;break;}
+        if(o>=0){kind='breaker';lo=s[o].l;hi=s[o].h;hasFvg=!!fvg&&fvg.lo<=hi&&fvg.hi>=lo;}
+      }
+      if(!kind){ // double bottom / sweep + CHoCH (needs a lower high) + FVG + order block
+        if(!(s[h].h<s[ph].h&&s[m].l<=pl+atr*.5&&fvg))continue;
+        let o=-1;for(let q=m;q>=Math.max(0,m-5);q--)if(s[q].c2<s[q].o){o=q;break;}
+        lo=o>=0?Math.min(s[o].l,s[m].l):s[m].l;hi=fvg.hi;kind='reversal';hasFvg=true;
+      }
+      let first=-1,dead=false,top=s[i].h;
+      for(let j=i+1;j<n;j++){
+        if(j<last&&s[j].c2<lo){dead=true;break;}
+        if(first<0){if(s[j].l<=hi)first=j;else if(s[j].h>top)top=s[j].h;}
+      }
+      if(dead)continue;
+      const stop=lo-atr*.25,rr=(top-px)/(px-stop);
+      const inZone=px<=hi+atr*.1&&px>lo;
+      let state=null;
+      if(first<0&&px>hi)state='waiting';
+      else if(first>=0&&last-first<=1&&inZone&&rr>=1.5)state='go';
+      if(state)out.push({kind,state,lo,hi,entry:px,stop,target:top,rr,fvg:hasFvg,t:s[i].t});
+    }
+    return out;
+  };
+  const flip=src.map(c=>({t:c.t,o:-c.o,h:-c.l,l:-c.h,c2:-c.c2}));
+  const longs=scan(src,price).map(z=>({...z,dir:'LONG'}));
+  const shorts=scan(flip,-price).map(z=>({...z,dir:'SHORT',lo:-z.hi,hi:-z.lo,entry:-z.entry,stop:-z.stop,target:-z.target}));
+  return[...longs,...shorts].sort((a,b)=>(a.state==='go'?0:1)-(b.state==='go'?0:1)||b.t-a.t);
+}
+let lhOn=false,lhBest=null,lhAudio=null,lhWake=null,lhScope='';const lhSeen=new Set();
+function lhNY(){const h=+new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'2-digit',hourCycle:'h23'}).format(new Date());return h>=7&&h<10;}
+function lhBeep(){try{const a=lhAudio;if(!a)return;a.resume();[0,.22,.44].forEach(d=>{const o=a.createOscillator(),g=a.createGain();o.frequency.value=988;g.gain.value=.25;o.connect(g);g.connect(a.destination);o.start(a.currentTime+d);o.stop(a.currentTime+d+.15);});}catch(e){}}
+function lhAlert(z){
+  const el=document.getElementById('lh-alert'),name=sym.toUpperCase()+' · '+chartInterval;
+  el.className='show '+(z.dir==='LONG'?'long':'short');
+  el.innerHTML=`<b>${z.dir==='LONG'?'▲':'▼'} GO ${z.dir} — ${name}</b><span>${z.kind==='breaker'?'Breaker block'+(z.fvg?' + FVG':''):'Reversal: CHoCH + FVG / order block'}${lhNY()?' · NY kill zone':''}</span><span>Entry ${fmtP(z.entry)} · Stop ${fmtP(z.stop)} · Target ${fmtP(z.target)} · ${z.rr.toFixed(1)}R</span><button id="lh-alert-x">OK</button>`;
+  document.getElementById('lh-alert-x').onclick=()=>{el.className='';};
+  lhBeep();
+  try{if(window.Notification&&Notification.permission==='granted')new Notification('GO '+z.dir+' '+name,{body:'Entry '+fmtP(z.entry)+' · Stop '+fmtP(z.stop)});}catch(e){}
+}
+function lhScan(){
+  const btn=document.getElementById('lh-watch');if(!btn)return;
+  if(!lhOn){btn.textContent='🎯 WATCH';return;}
+  const scope=sym+'|'+chartInterval;
+  if(scope!==lhScope){lhScope=scope;lhBest=null;document.getElementById('lh-alert').className='';}
+  const src=zoneSource(),tail=src&&src[src.length-1];
+  if(zoneBase.length<60||!livePrice||!tail||Date.now()-tail.t>ivMs(chartInterval)*2){lhBest=null;btn.textContent='⏳ No live data';return;}
+  const found=lhFindSetups(src,livePrice);lhBest=found[0]||null;
+  btn.textContent=!lhBest?'👁 Watching…':lhBest.state==='go'?'✅ GO '+lhBest.dir:'⏳ '+lhBest.dir+' · wait for retest';
+  if(lhBest&&lhBest.state==='go'){const key=scope+'|'+lhBest.dir+'|'+lhBest.t;if(!lhSeen.has(key)){lhSeen.add(key);lhAlert(lhBest);}}
+}
+function lhDrawWatch(ctx,p2y,cW,cAH){
+  if(!lhOn||!lhBest||lhScope!==sym+'|'+chartInterval)return;const z=lhBest,y1=p2y(z.hi),y2=p2y(z.lo);if(y2<0||y1>cAH)return;
+  ctx.fillStyle='rgba(250,204,21,.12)';ctx.fillRect(0,y1,cW,y2-y1);ctx.strokeStyle='rgba(250,204,21,.9)';ctx.setLineDash([5,4]);ctx.lineWidth=1;ctx.strokeRect(0,y1,cW,y2-y1);ctx.setLineDash([]);
+  ctx.fillStyle='#facc15';ctx.font='bold 9px monospace';ctx.textAlign='left';ctx.fillText(z.dir+' entry zone',6,y1-4);
+}
+(function(){
+  const btn=document.getElementById('lh-watch');
+  ['pointerdown','mousedown','touchstart'].forEach(ev=>btn.addEventListener(ev,e=>e.stopPropagation(),{passive:true}));
+  const wake=async()=>{try{if(lhOn&&navigator.wakeLock)lhWake=await navigator.wakeLock.request('screen');}catch(e){}};
+  btn.addEventListener('click',e=>{e.stopPropagation();lhOn=!lhOn;btn.classList.toggle('on',lhOn);
+    if(lhOn){try{lhAudio=lhAudio||new(window.AudioContext||window.webkitAudioContext)();}catch(x){}lhBeep();wake();try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission();}catch(x){}}
+    else{lhBest=null;document.getElementById('lh-alert').className='';try{lhWake&&lhWake.release();}catch(x){}}
+    lhScan();scheduleDraw();});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake();});
+  setInterval(lhScan,2000);
+})();
 </script>
 <script>if('serviceWorker' in navigator&&location.protocol.startsWith('http')){window.addEventListener('load',()=>{try{navigator.serviceWorker.register('sw.js').catch(()=>{});}catch(e){}});}</script>
 </body></html>
