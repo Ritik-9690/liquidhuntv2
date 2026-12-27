@@ -734,6 +734,15 @@ body{background:radial-gradient(900px 420px at 0% -8%,rgba(139,92,246,.16),trans
 #lh-alert.show{display:flex;flex-direction:column;gap:5px}
 #lh-alert.long{border-color:#2de0b8}#lh-alert.short{border-color:#ff5d7e}
 #lh-alert b{font-size:16px}#lh-alert button{margin-top:4px;padding:8px;border-radius:8px;border:1px solid #2b3a5c;background:#1a2440;color:#fff;font-weight:700}
+#lh-why{position:absolute;left:8px;top:62px;z-index:6;padding:7px 11px;border-radius:9px;border:1px solid #2b3a5c;background:rgba(17,24,45,.9);color:#cfd8e3;font:700 11px var(--font-ui);cursor:pointer}
+.idea{margin:10px;padding:12px;border-radius:12px;border:1px solid #2b3a5c;border-left:4px solid;background:#111830;color:#cfd8e3;font:12px/1.5 var(--font-ui)}
+.idea.long{border-left-color:#2de0b8}.idea.short{border-left-color:#ff5d7e}
+.idea-h{display:flex;justify-content:space-between;gap:8px;font-size:13px}
+.idea-lv{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0;font-size:10px;color:#7a8fa4}
+.idea-lv b{display:block;font-size:12px;color:#e6edf7;word-break:break-all}
+.idea ol{margin:0;padding-left:18px}.idea li{margin-bottom:5px}
+.idea-x{margin:8px 10px;font:11px var(--font-ui);color:#7a8fa4}
+.idea-none{padding:24px 16px;text-align:center;color:#9fb0c3;font:13px/1.6 var(--font-ui)}
 </style>
 
 <div id="hdr">
@@ -785,7 +794,7 @@ body{background:radial-gradient(900px 420px at 0% -8%,rgba(139,92,246,.16),trans
       <button id="mobile-panel-btn">📊 Analysis</button>
     </div>
     <div id="layers-pop" role="dialog" aria-label="Chart layers"></div>
-    <div id="chart-body"><button id="lh-watch" type="button">🎯 WATCH</button><canvas id="chart-cv"></canvas><canvas id="crosshair-cv"></canvas><button id="jump-latest" aria-label="Jump to latest candle">Latest ›</button></div>
+    <div id="chart-body"><button id="lh-watch" type="button">🎯 WATCH</button><button id="lh-why" type="button">💡 IDEAS</button><canvas id="chart-cv"></canvas><canvas id="crosshair-cv"></canvas><button id="jump-latest" aria-label="Jump to latest candle">Latest ›</button></div>
   </div>
   <div id="signals-panel">
     <div class="panel-handle" id="panel-handle"></div>
@@ -845,6 +854,7 @@ body{background:radial-gradient(900px 420px at 0% -8%,rgba(139,92,246,.16),trans
       </div>
     </div>
     <div class="log-tabs">
+      <button class="log-tab" data-tab="ideas">💡 IDEAS</button>
       <button class="log-tab active" data-tab="active">⬤ ACTIVE</button>
       <button class="log-tab" data-tab="history">HISTORY</button>
       <button class="log-tab" data-tab="stats">STATISTICS</button>
@@ -1441,7 +1451,7 @@ function resolveLogEntry(e,outcome,exitPrice){e.outcome=outcome;e.exitPrice=exit
 function updateLogButtonUI(){const btn=document.getElementById('log-btn'),cEl=document.getElementById('log-count'),total=tradeLog.length,active=tradeLog.filter(e=>!e.outcome).length;if(btn)btn.classList.toggle('has-active',active>0);if(cEl){cEl.textContent=total;cEl.classList.toggle('show',total>0);}}
 function openLogModal(){logModalOpen=true;document.getElementById('log-modal').classList.add('open');renderLogModal();}
 function closeLogModal(){logModalOpen=false;document.getElementById('log-modal').classList.remove('open');}
-function renderLogModal(){const wins=tradeLog.filter(e=>e.outcome==='T1_HIT'||e.outcome==='T2_HIT').length,losses=tradeLog.filter(e=>e.outcome==='SL_HIT').length,wr=Math.round(wins/Math.max(wins+losses,1)*100),pills=document.getElementById('log-summary-pills');if(pills)pills.innerHTML=(wins>0?`<span class="log-summary-pill win">✓ ${wins} Wins</span>`:'')+( losses>0?`<span class="log-summary-pill loss">✗ ${losses} Losses</span>`:'')+((wins+losses)>0?`<span class="log-summary-pill rate">${wr}% Rate</span>`:'');const content=document.getElementById('log-content');if(!content)return;switch(logActiveTab){case'active':content.innerHTML=renderLogActive();break;case'history':content.innerHTML=renderLogHistory();break;case'stats':content.innerHTML=renderLogStats();break;}}
+function renderLogModal(){const wins=tradeLog.filter(e=>e.outcome==='T1_HIT'||e.outcome==='T2_HIT').length,losses=tradeLog.filter(e=>e.outcome==='SL_HIT').length,wr=Math.round(wins/Math.max(wins+losses,1)*100),pills=document.getElementById('log-summary-pills');if(pills)pills.innerHTML=(wins>0?`<span class="log-summary-pill win">✓ ${wins} Wins</span>`:'')+( losses>0?`<span class="log-summary-pill loss">✗ ${losses} Losses</span>`:'')+((wins+losses)>0?`<span class="log-summary-pill rate">${wr}% Rate</span>`:'');const content=document.getElementById('log-content');if(!content)return;switch(logActiveTab){case'ideas':content.innerHTML=renderIdeas();break;case'active':content.innerHTML=renderLogActive();break;case'history':content.innerHTML=renderLogHistory();break;case'stats':content.innerHTML=renderLogStats();break;}}
 function renderLogActive(){const e=activeLogEntry||tradeLog.find(x=>!x.outcome);if(!e)return`<div class="log-active-empty">No active trade.<br>Use the ▲ LONG or ▼ SHORT buttons to enter.</div>`;const isLong=e.direction==='LONG',age=Math.round((Date.now()-e.lockedAt)/1000),ageStr=age>=3600?`${Math.floor(age/3600)}h ${Math.floor((age%3600)/60)}m`:age>=60?`${Math.floor(age/60)}m ${age%60}s`:`${age}s`,pricePct=livePrice?((livePrice-e.entry)/e.entry*100)*(isLong?1:-1):0;const levelStatus=(lvl,isStop)=>{if(!lvl||!livePrice)return'<span class="las-level-status watching">—</span>';const hit=isStop?((isLong&&livePrice<=lvl.price)||(!isLong&&livePrice>=lvl.price)):((isLong&&livePrice>=lvl.price)||(!isLong&&livePrice<=lvl.price));if(hit)return`<span class="las-level-status ${isStop?'sl-hit':'hit'}">${isStop?'✗ HIT':'✓ HIT'}</span>`;const dist=Math.abs((lvl.price-livePrice)/livePrice*100).toFixed(2);return`<span class="las-level-status watching">${dist}% away</span>`;};const mfeMax=Math.max(e.t1?Math.abs(parseFloat(e.t1.pct))*2:2,2),ob=e.ob||{};return`<div class="log-active-setup"><div class="las-header"><span class="las-dir-badge ${isLong?'long':'short'}">${isLong?'▲ LONG':'▼ SHORT'}</span><span class="las-coin">${e.coin}</span><span class="las-meta">${e.tf} · Entry ${fmtP(e.entry)}</span><span class="las-score">📌 MANUAL</span><span class="las-age">Open ${ageStr}${livePrice?` · Now ${fmtP(livePrice)} (${pricePct>=0?'+':''}${pricePct.toFixed(2)}%)`:''}${e.rr?' · R/R '+e.rr+':1':''}</span></div><div class="las-grid"><div class="las-levels"><div class="las-levels-title">Trade Levels — drag on chart to adjust</div>${e.t1?`<div class="las-level-row"><span class="las-level-icon">🎯</span><div class="las-level-info"><span class="las-level-pct pos">${e.t1.pct>0?'+':''}${e.t1.pct}%</span><span class="las-level-px">${fmtP(e.t1.price)}</span><span class="las-level-lbl">Take Profit</span></div>${levelStatus(e.t1,false)}</div>`:''}${e.t2?`<div class="las-level-row"><span class="las-level-icon">🎯</span><div class="las-level-info"><span class="las-level-pct pos">${e.t2.pct>0?'+':''}${e.t2.pct}%</span><span class="las-level-px">${fmtP(e.t2.price)}</span><span class="las-level-lbl">TP2</span></div>${levelStatus(e.t2,false)}</div>`:''}${e.sl?`<div class="las-level-row"><span class="las-level-icon">🛡</span><div class="las-level-info"><span class="las-level-pct neg">${e.sl.pct>0?'+':''}${e.sl.pct}%</span><span class="las-level-px">${fmtP(e.sl.price)}</span><span class="las-level-lbl">Stop Loss</span></div>${levelStatus(e.sl,true)}</div>`:''}</div><div class="las-context"><div class="las-ctx-title">Market Context at Entry</div><div class="las-ctx-row"><span class="las-ctx-lbl">Structure</span><span class="las-ctx-val">${e.structure||'—'}</span></div><div class="las-ctx-row"><span class="las-ctx-lbl">BOS</span><span class="las-ctx-val">${ob.bos?fmtP(ob.bos)+' ('+ob.bosDir+')':'—'}</span></div><div class="las-ctx-row"><span class="las-ctx-lbl">Swing High</span><span class="las-ctx-val">${ob.swingHigh?fmtP(ob.swingHigh):'—'}</span></div><div class="las-ctx-row"><span class="las-ctx-lbl">Swing Low</span><span class="las-ctx-val">${ob.swingLow?fmtP(ob.swingLow):'—'}</span></div><div class="las-ctx-row"><span class="las-ctx-lbl">VPOC</span><span class="las-ctx-val">${ob.vpoc?fmtP(ob.vpoc):'—'}</span></div><div class="las-ctx-row"><span class="las-ctx-lbl">VAH / VAL</span><span class="las-ctx-val">${ob.vah?fmtP(ob.vah)+' / '+fmtP(ob.val):'—'}</span></div><div class="las-ctx-row"><span class="las-ctx-lbl">ATR</span><span class="las-ctx-val">${e.atr?.toFixed(2)}%/${e.tf}</span></div></div><div class="las-excursion"><div class="las-exc-title">Excursion Tracker</div><div class="las-exc-row"><span class="las-exc-lbl">MFE ▲</span><div class="las-exc-bar-wrap"><div class="las-exc-bar mfe" style="width:${Math.min(100,(e.mfe||0)/mfeMax*100)}%"></div></div><span class="las-exc-val mfe">+${(e.mfe||0).toFixed(2)}%</span></div><div class="las-exc-row"><span class="las-exc-lbl">MAE ▼</span><div class="las-exc-bar-wrap"><div class="las-exc-bar mae" style="width:${Math.min(100,(e.mae||0)/mfeMax*100)}%"></div></div><span class="las-exc-val mae">-${(e.mae||0).toFixed(2)}%</span></div></div></div></div>`;}
 function renderLogHistory(){if(tradeLog.length===0)return'<div class="log-history-empty">No trades logged yet.</div>';const oLbl=o=>{if(!o)return'<span class="log-outcome-badge active">● ACTIVE</span>';if(o==='T2_HIT')return'<span class="log-outcome-badge t2">✓✓ T2 HIT</span>';if(o==='T1_HIT')return'<span class="log-outcome-badge t1">✓ T1 HIT</span>';if(o==='SL_HIT')return'<span class="log-outcome-badge sl">✗ SL HIT</span>';if(o==='MANUAL_CLOSE')return'<span class="log-outcome-badge closed">○ CLOSED</span>';return'<span class="log-outcome-badge exp">— EXPIRED</span>';};const rows=tradeLog.map((e,i)=>{const d=new Date(e.lockedAt),ts=`${d.getDate()}/${d.getMonth()+1} ${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`,isWin=e.outcome==='T1_HIT'||e.outcome==='T2_HIT',isLoss=e.outcome==='SL_HIT',pl=e.exitPct!=null?`<span class="log-pl ${e.exitPct>=0?'pos':'neg'}">${e.exitPct>=0?'+':''}${e.exitPct.toFixed(2)}%</span>`:'—';return`<tr class="${isWin?'win-row':isLoss?'loss-row':''}"><td style="color:var(--text3)">#${tradeLog.length-i}</td><td style="color:var(--text3)">${ts}</td><td style="font-weight:700;color:var(--text)">${e.coin}</td><td style="color:var(--text2)">${e.tf}</td><td class="log-td-dir ${e.direction.toLowerCase()}">${e.direction==='LONG'?'▲ LONG':'▼ SHORT'}</td><td>${fmtP(e.entry)}</td><td style="color:var(--green2)">${e.t1?(e.t1.pct>0?'+':'')+e.t1.pct+'%':'—'}</td><td style="color:var(--green2)">${e.t2?(e.t2.pct>0?'+':'')+e.t2.pct+'%':'—'}</td><td style="color:var(--red2)">${e.sl?(e.sl.pct>0?'+':'')+e.sl.pct+'%':'—'}</td><td style="color:var(--yellow2)">${e.rr?e.rr+':1':'—'}</td><td>${oLbl(e.outcome)}</td><td>${pl}</td></tr>`;}).join('');return`<table class="log-history-table"><thead><tr><th>#</th><th>Time</th><th>Coin</th><th>TF</th><th>Dir</th><th>Entry</th><th>TP</th><th>TP2</th><th>SL</th><th>R/R</th><th>Outcome</th><th>P/L</th></tr></thead><tbody>${rows}</tbody></table>`;}
 const FEE_PCT=0.08;
@@ -1667,13 +1677,13 @@ function lhFindSetups(src,price){
       let state=null;
       if(first<0&&px>hi)state='waiting';
       else if(first>=0&&last-first<=1&&inZone&&rr>=1.5)state='go';
-      if(state)out.push({kind,state,lo,hi,entry:px,stop,target:top,rr,fvg:hasFvg,t:s[i].t});
+      if(state)out.push({kind,state,lo,hi,entry:px,stop,target:top,rr,fvg:hasFvg,t:s[i].t,brk:s[h].h,low:s[m].l,prevLow:pl,gapLo:fvg?fvg.lo:null,gapHi:fvg?fvg.hi:null});
     }
     return out;
   };
   const flip=src.map(c=>({t:c.t,o:-c.o,h:-c.l,l:-c.h,c2:-c.c2}));
   const longs=scan(src,price).map(z=>({...z,dir:'LONG'}));
-  const shorts=scan(flip,-price).map(z=>({...z,dir:'SHORT',lo:-z.hi,hi:-z.lo,entry:-z.entry,stop:-z.stop,target:-z.target}));
+  const shorts=scan(flip,-price).map(z=>({...z,dir:'SHORT',lo:-z.hi,hi:-z.lo,entry:-z.entry,stop:-z.stop,target:-z.target,brk:-z.brk,low:-z.low,prevLow:-z.prevLow,gapLo:z.gapHi===null?null:-z.gapHi,gapHi:z.gapLo===null?null:-z.gapLo}));
   return[...longs,...shorts].sort((a,b)=>(a.state==='go'?0:1)-(b.state==='go'?0:1)||b.t-a.t);
 }
 let lhOn=false,lhBest=null,lhAudio=null,lhWake=null,lhScope='';const lhSeen=new Set();
@@ -1682,11 +1692,44 @@ function lhBeep(){try{const a=lhAudio;if(!a)return;a.resume();[0,.22,.44].forEac
 function lhAlert(z){
   const el=document.getElementById('lh-alert'),name=sym.toUpperCase()+' · '+chartInterval;
   el.className='show '+(z.dir==='LONG'?'long':'short');
-  el.innerHTML=`<b>${z.dir==='LONG'?'▲':'▼'} GO ${z.dir} — ${name}</b><span>${z.kind==='breaker'?'Breaker block'+(z.fvg?' + FVG':''):'Reversal: CHoCH + FVG / order block'}${lhNY()?' · NY kill zone':''}</span><span>Entry ${fmtP(z.entry)} · Stop ${fmtP(z.stop)} · Target ${fmtP(z.target)} · ${z.rr.toFixed(1)}R</span><button id="lh-alert-x">OK</button>`;
+  el.innerHTML=`<b>${z.dir==='LONG'?'▲':'▼'} GO ${z.dir} — ${name}</b><span>${z.kind==='breaker'?'Breaker block'+(z.fvg?' + FVG':''):'Reversal: CHoCH + FVG / order block'}${lhNY()?' · NY kill zone':''}</span><span>Entry ${fmtP(z.entry)} · Stop ${fmtP(z.stop)} · Target ${fmtP(z.target)} · ${z.rr.toFixed(1)}R</span><button id="lh-alert-why">Why this trade?</button><button id="lh-alert-x">OK</button>`;
+  document.getElementById('lh-alert-why').onclick=()=>{el.className='';lhOpenIdeas();};
   document.getElementById('lh-alert-x').onclick=()=>{el.className='';};
   lhBeep();
   try{if(window.Notification&&Notification.permission==='granted')new Notification('GO '+z.dir+' '+name,{body:'Entry '+fmtP(z.entry)+' · Stop '+fmtP(z.stop)});}catch(e){}
 }
+function renderIdeas(){
+  const src=zoneSource(),tail=src&&src[src.length-1];
+  if(zoneBase.length<60||!livePrice||!tail||Date.now()-tail.t>ivMs(chartInterval)*2)return'<div class="idea-none">Waiting for live data…</div>';
+  const list=lhFindSetups(src,livePrice).slice(0,3),name=sym.toUpperCase()+' · '+chartInterval;
+  if(!list.length)return`<div class="idea-none"><b>No trade on ${name} right now.</b><br>Looking for a CHoCH with a fair value gap after a double bottom / top, or a sweep and structure shift that leaves a breaker block. Sitting out is fine.</div>`;
+  return list.map(z=>{const L=z.dir==='LONG',go=z.state==='go',when=new Date(z.t).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+    const why=[];
+    if(z.kind==='breaker'){
+      why.push(`Price swept the old ${L?'low':'high'} at ${fmtP(z.prevLow)} (reached ${fmtP(z.low)}), taking the stops resting there.`);
+      why.push(`It then closed ${L?'above':'below'} ${fmtP(z.brk)} on the ${when} candle: a structure shift ${L?'up':'down'}.`);
+      why.push(`The block that failed, ${fmtP(z.lo)}–${fmtP(z.hi)}, is now a breaker and may act as ${L?'support':'resistance'}.`);
+      if(z.fvg)why.push(`A fair value gap (${fmtP(z.gapLo)}–${fmtP(z.gapHi)}) overlaps it, which adds confluence.`);
+    }else{
+      why.push(`${L?'Double bottom / sweep':'Double top / sweep'}: price tested ${fmtP(z.prevLow)}, then turned at ${fmtP(z.low)}.`);
+      why.push(`CHoCH: it closed ${L?'above the last lower high':'below the last higher low'} at ${fmtP(z.brk)} on the ${when} candle.`);
+      why.push(`The move left a fair value gap at ${fmtP(z.gapLo)}–${fmtP(z.gapHi)}.`);
+      why.push(`Entry zone ${fmtP(z.lo)}–${fmtP(z.hi)} runs from the order block up to that gap${L?'':' (mirrored for a short)'}.`);
+    }
+    why.push(go?`Price is back in the zone now.`:`Price has not come back to the zone yet. Wait; don't chase.`);
+    const risk=Math.abs((go?z.entry:(L?z.hi:z.lo))-z.stop),rr=Math.abs(z.target-(go?z.entry:(L?z.hi:z.lo)))/risk;
+    return`<div class="idea ${L?'long':'short'}"><div class="idea-h"><b>${L?'▲ LONG':'▼ SHORT'} · ${name}</b><span>${go?'✅ Ready':'⏳ Watch'}</span></div>
+      <div class="idea-lv"><span>${go?'Entry':'Entry from'}<b>${fmtP(go?z.entry:(L?z.hi:z.lo))}</b></span><span>Stop<b>${fmtP(z.stop)}</b></span><span>Target<b>${fmtP(z.target)}</b></span><span>R/R<b>${rr.toFixed(1)}</b></span></div>
+      <ol>${why.map(w=>'<li>'+w+'</li>').join('')}</ol>
+      <div class="idea-x">Idea is off if a candle closes ${L?'below '+fmtP(z.lo):'above '+fmtP(z.hi)}.</div></div>`;}).join('')+'<div class="idea-x">Rule matches only, not advice or a prediction.</div>';
+}
+function lhOpenIdeas(){logActiveTab='ideas';document.querySelectorAll('.log-tab').forEach(b=>b.classList.toggle('active',b.dataset.tab==='ideas'));openLogModal();}
+(function(){
+  const b=document.getElementById('lh-why');
+  ['pointerdown','mousedown','touchstart'].forEach(ev=>b.addEventListener(ev,e=>e.stopPropagation(),{passive:true}));
+  b.addEventListener('click',e=>{e.stopPropagation();lhOpenIdeas();});
+  setInterval(()=>{if(logModalOpen&&logActiveTab==='ideas')renderLogModal();},5000);
+})();
 function lhScan(){
   const btn=document.getElementById('lh-watch');if(!btn)return;
   if(!lhOn){btn.textContent='🎯 WATCH';return;}
