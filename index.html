@@ -748,6 +748,11 @@ body{background:radial-gradient(900px 420px at 0% -8%,rgba(139,92,246,.16),trans
 .lh-row{cursor:pointer}.lh-tap{font-size:10px;color:#7a8fa4;margin-top:4px}
 #lh-bar{position:absolute;left:8px;top:20px;right:74px;z-index:6;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
 #lh-bar button{position:static!important;pointer-events:auto;padding:6px 9px!important}
+#lh-mv{border-radius:9px;border:1px solid #2b3a5c;background:rgba(17,24,45,.9);color:#cfd8e3;font:700 11px var(--font-ui);cursor:pointer}
+#mv-card{display:none;position:absolute;left:0;right:68px;bottom:22px;z-index:7;max-width:420px;cursor:default}
+#mv-card .idea{box-shadow:0 8px 30px rgba(0,0,0,.6)}
+.mv-btns{display:flex;gap:8px;margin-top:8px}.mv-btns button{flex:1;padding:7px;border-radius:8px;border:1px solid #2b3a5c;background:#1a2440;color:#fff;font:700 11px var(--font-ui)}
+.idea ul{margin:8px 0 0;padding-left:18px}
 </style>
 
 <div id="hdr">
@@ -799,7 +804,7 @@ body{background:radial-gradient(900px 420px at 0% -8%,rgba(139,92,246,.16),trans
       <button id="mobile-panel-btn">📊 Analysis</button>
     </div>
     <div id="layers-pop" role="dialog" aria-label="Chart layers"></div>
-    <div id="chart-body"><div id="lh-bar"><button id="lh-watch" type="button">🎯 WATCH</button><button id="lh-why" type="button">💡 IDEAS</button><button id="lh-past" type="button">⏪ PAST</button><button id="lh-rv-x" type="button">✕ Close replay</button></div><canvas id="chart-cv"></canvas><canvas id="crosshair-cv"></canvas><button id="jump-latest" aria-label="Jump to latest candle">Latest ›</button></div>
+    <div id="chart-body"><div id="lh-bar"><button id="lh-watch" type="button">🎯 WATCH</button><button id="lh-why" type="button">💡 IDEAS</button><button id="lh-past" type="button">⏪ PAST</button><button id="lh-mv" type="button">🧭 MOVES</button><button id="lh-rv-x" type="button">✕ Close replay</button></div><div id="mv-card"></div><canvas id="chart-cv"></canvas><canvas id="crosshair-cv"></canvas><button id="jump-latest" aria-label="Jump to latest candle">Latest ›</button></div>
   </div>
   <div id="signals-panel">
     <div class="panel-handle" id="panel-handle"></div>
@@ -861,6 +866,7 @@ body{background:radial-gradient(900px 420px at 0% -8%,rgba(139,92,246,.16),trans
     <div class="log-tabs">
       <button class="log-tab" data-tab="ideas">💡 IDEAS</button>
       <button class="log-tab" data-tab="past">⏪ PAST</button>
+      <button class="log-tab" data-tab="moves">🧭 MOVES</button>
       <button class="log-tab active" data-tab="active">⬤ ACTIVE</button>
       <button class="log-tab" data-tab="history">HISTORY</button>
       <button class="log-tab" data-tab="stats">STATISTICS</button>
@@ -1457,7 +1463,7 @@ function resolveLogEntry(e,outcome,exitPrice){e.outcome=outcome;e.exitPrice=exit
 function updateLogButtonUI(){const btn=document.getElementById('log-btn'),cEl=document.getElementById('log-count'),total=tradeLog.length,active=tradeLog.filter(e=>!e.outcome).length;if(btn)btn.classList.toggle('has-active',active>0);if(cEl){cEl.textContent=total;cEl.classList.toggle('show',total>0);}}
 function openLogModal(){logModalOpen=true;document.getElementById('log-modal').classList.add('open');renderLogModal();}
 function closeLogModal(){logModalOpen=false;document.getElementById('log-modal').classList.remove('open');}
-function renderLogModal(){const wins=tradeLog.filter(e=>e.outcome==='T1_HIT'||e.outcome==='T2_HIT').length,losses=tradeLog.filter(e=>e.outcome==='SL_HIT').length,wr=Math.round(wins/Math.max(wins+losses,1)*100),pills=document.getElementById('log-summary-pills');if(pills)pills.innerHTML=(wins>0?`<span class="log-summary-pill win">✓ ${wins} Wins</span>`:'')+( losses>0?`<span class="log-summary-pill loss">✗ ${losses} Losses</span>`:'')+((wins+losses)>0?`<span class="log-summary-pill rate">${wr}% Rate</span>`:'');const content=document.getElementById('log-content');if(!content)return;switch(logActiveTab){case'past':content.innerHTML=renderPast();break;case'ideas':content.innerHTML=renderIdeas();break;case'active':content.innerHTML=renderLogActive();break;case'history':content.innerHTML=renderLogHistory();break;case'stats':content.innerHTML=renderLogStats();break;}}
+function renderLogModal(){const wins=tradeLog.filter(e=>e.outcome==='T1_HIT'||e.outcome==='T2_HIT').length,losses=tradeLog.filter(e=>e.outcome==='SL_HIT').length,wr=Math.round(wins/Math.max(wins+losses,1)*100),pills=document.getElementById('log-summary-pills');if(pills)pills.innerHTML=(wins>0?`<span class="log-summary-pill win">✓ ${wins} Wins</span>`:'')+( losses>0?`<span class="log-summary-pill loss">✗ ${losses} Losses</span>`:'')+((wins+losses)>0?`<span class="log-summary-pill rate">${wr}% Rate</span>`:'');const content=document.getElementById('log-content');if(!content)return;switch(logActiveTab){case'moves':content.innerHTML=renderMoves();break;case'past':content.innerHTML=renderPast();break;case'ideas':content.innerHTML=renderIdeas();break;case'active':content.innerHTML=renderLogActive();break;case'history':content.innerHTML=renderLogHistory();break;case'stats':content.innerHTML=renderLogStats();break;}}
 function renderLogActive(){const e=activeLogEntry||tradeLog.find(x=>!x.outcome);if(!e)return`<div class="log-active-empty">No active trade.<br>Use the ▲ LONG or ▼ SHORT buttons to enter.</div>`;const isLong=e.direction==='LONG',age=Math.round((Date.now()-e.lockedAt)/1000),ageStr=age>=3600?`${Math.floor(age/3600)}h ${Math.floor((age%3600)/60)}m`:age>=60?`${Math.floor(age/60)}m ${age%60}s`:`${age}s`,pricePct=livePrice?((livePrice-e.entry)/e.entry*100)*(isLong?1:-1):0;const levelStatus=(lvl,isStop)=>{if(!lvl||!livePrice)return'<span class="las-level-status watching">—</span>';const hit=isStop?((isLong&&livePrice<=lvl.price)||(!isLong&&livePrice>=lvl.price)):((isLong&&livePrice>=lvl.price)||(!isLong&&livePrice<=lvl.price));if(hit)return`<span class="las-level-status ${isStop?'sl-hit':'hit'}">${isStop?'✗ HIT':'✓ HIT'}</span>`;const dist=Math.abs((lvl.price-livePrice)/livePrice*100).toFixed(2);return`<span class="las-level-status watching">${dist}% away</span>`;};const mfeMax=Math.max(e.t1?Math.abs(parseFloat(e.t1.pct))*2:2,2),ob=e.ob||{};return`<div class="log-active-setup"><div class="las-header"><span class="las-dir-badge ${isLong?'long':'short'}">${isLong?'▲ LONG':'▼ SHORT'}</span><span class="las-coin">${e.coin}</span><span class="las-meta">${e.tf} · Entry ${fmtP(e.entry)}</span><span class="las-score">📌 MANUAL</span><span class="las-age">Open ${ageStr}${livePrice?` · Now ${fmtP(livePrice)} (${pricePct>=0?'+':''}${pricePct.toFixed(2)}%)`:''}${e.rr?' · R/R '+e.rr+':1':''}</span></div><div class="las-grid"><div class="las-levels"><div class="las-levels-title">Trade Levels — drag on chart to adjust</div>${e.t1?`<div class="las-level-row"><span class="las-level-icon">🎯</span><div class="las-level-info"><span class="las-level-pct pos">${e.t1.pct>0?'+':''}${e.t1.pct}%</span><span class="las-level-px">${fmtP(e.t1.price)}</span><span class="las-level-lbl">Take Profit</span></div>${levelStatus(e.t1,false)}</div>`:''}${e.t2?`<div class="las-level-row"><span class="las-level-icon">🎯</span><div class="las-level-info"><span class="las-level-pct pos">${e.t2.pct>0?'+':''}${e.t2.pct}%</span><span class="las-level-px">${fmtP(e.t2.price)}</span><span class="las-level-lbl">TP2</span></div>${levelStatus(e.t2,false)}</div>`:''}${e.sl?`<div class="las-level-row"><span class="las-level-icon">🛡</span><div class="las-level-info"><span class="las-level-pct neg">${e.sl.pct>0?'+':''}${e.sl.pct}%</span><span class="las-level-px">${fmtP(e.sl.price)}</span><span class="las-level-lbl">Stop Loss</span></div>${levelStatus(e.sl,true)}</div>`:''}</div><div class="las-context"><div class="las-ctx-title">Market Context at Entry</div><div class="las-ctx-row"><span class="las-ctx-lbl">Structure</span><span class="las-ctx-val">${e.structure||'—'}</span></div><div class="las-ctx-row"><span class="las-ctx-lbl">BOS</span><span class="las-ctx-val">${ob.bos?fmtP(ob.bos)+' ('+ob.bosDir+')':'—'}</span></div><div class="las-ctx-row"><span class="las-ctx-lbl">Swing High</span><span class="las-ctx-val">${ob.swingHigh?fmtP(ob.swingHigh):'—'}</span></div><div class="las-ctx-row"><span class="las-ctx-lbl">Swing Low</span><span class="las-ctx-val">${ob.swingLow?fmtP(ob.swingLow):'—'}</span></div><div class="las-ctx-row"><span class="las-ctx-lbl">VPOC</span><span class="las-ctx-val">${ob.vpoc?fmtP(ob.vpoc):'—'}</span></div><div class="las-ctx-row"><span class="las-ctx-lbl">VAH / VAL</span><span class="las-ctx-val">${ob.vah?fmtP(ob.vah)+' / '+fmtP(ob.val):'—'}</span></div><div class="las-ctx-row"><span class="las-ctx-lbl">ATR</span><span class="las-ctx-val">${e.atr?.toFixed(2)}%/${e.tf}</span></div></div><div class="las-excursion"><div class="las-exc-title">Excursion Tracker</div><div class="las-exc-row"><span class="las-exc-lbl">MFE ▲</span><div class="las-exc-bar-wrap"><div class="las-exc-bar mfe" style="width:${Math.min(100,(e.mfe||0)/mfeMax*100)}%"></div></div><span class="las-exc-val mfe">+${(e.mfe||0).toFixed(2)}%</span></div><div class="las-exc-row"><span class="las-exc-lbl">MAE ▼</span><div class="las-exc-bar-wrap"><div class="las-exc-bar mae" style="width:${Math.min(100,(e.mae||0)/mfeMax*100)}%"></div></div><span class="las-exc-val mae">-${(e.mae||0).toFixed(2)}%</span></div></div></div></div>`;}
 function renderLogHistory(){if(tradeLog.length===0)return'<div class="log-history-empty">No trades logged yet.</div>';const oLbl=o=>{if(!o)return'<span class="log-outcome-badge active">● ACTIVE</span>';if(o==='T2_HIT')return'<span class="log-outcome-badge t2">✓✓ T2 HIT</span>';if(o==='T1_HIT')return'<span class="log-outcome-badge t1">✓ T1 HIT</span>';if(o==='SL_HIT')return'<span class="log-outcome-badge sl">✗ SL HIT</span>';if(o==='MANUAL_CLOSE')return'<span class="log-outcome-badge closed">○ CLOSED</span>';return'<span class="log-outcome-badge exp">— EXPIRED</span>';};const rows=tradeLog.map((e,i)=>{const d=new Date(e.lockedAt),ts=`${d.getDate()}/${d.getMonth()+1} ${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`,isWin=e.outcome==='T1_HIT'||e.outcome==='T2_HIT',isLoss=e.outcome==='SL_HIT',pl=e.exitPct!=null?`<span class="log-pl ${e.exitPct>=0?'pos':'neg'}">${e.exitPct>=0?'+':''}${e.exitPct.toFixed(2)}%</span>`:'—';return`<tr class="${isWin?'win-row':isLoss?'loss-row':''}"><td style="color:var(--text3)">#${tradeLog.length-i}</td><td style="color:var(--text3)">${ts}</td><td style="font-weight:700;color:var(--text)">${e.coin}</td><td style="color:var(--text2)">${e.tf}</td><td class="log-td-dir ${e.direction.toLowerCase()}">${e.direction==='LONG'?'▲ LONG':'▼ SHORT'}</td><td>${fmtP(e.entry)}</td><td style="color:var(--green2)">${e.t1?(e.t1.pct>0?'+':'')+e.t1.pct+'%':'—'}</td><td style="color:var(--green2)">${e.t2?(e.t2.pct>0?'+':'')+e.t2.pct+'%':'—'}</td><td style="color:var(--red2)">${e.sl?(e.sl.pct>0?'+':'')+e.sl.pct+'%':'—'}</td><td style="color:var(--yellow2)">${e.rr?e.rr+':1':'—'}</td><td>${oLbl(e.outcome)}</td><td>${pl}</td></tr>`;}).join('');return`<table class="log-history-table"><thead><tr><th>#</th><th>Time</th><th>Coin</th><th>TF</th><th>Dir</th><th>Entry</th><th>TP</th><th>TP2</th><th>SL</th><th>R/R</th><th>Outcome</th><th>P/L</th></tr></thead><tbody>${rows}</tbody></table>`;}
 const FEE_PCT=0.08;
@@ -1826,6 +1832,118 @@ function lhDrawWatch(ctx,p2y,cW,cAH){
     lhScan();scheduleDraw();});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake();});
   setInterval(lhScan,2000);
+})();
+</script>
+<script>
+// ── Why it moved: big moves on the chart and what happened alongside them
+const MV={key:'',list:[],busy:false,err:false,at:0,carded:''};
+async function mvJSON(u){const r=await fetch(u);if(!r.ok)throw 0;return r.json();}
+async function mvKlines(symbol,plan){
+  const d=await mvJSON(`https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${plan.base}&limit=${plan.ratio===1?600:1500}`);
+  const raw=d.map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c2:+k[4],v:+k[5],tb:+k[9]}));
+  if(plan.ratio===1)return raw.slice(0,-1);
+  const out=[];for(const k of raw){const b=Math.floor(k.t/plan.ms)*plan.ms,c=out[out.length-1];
+    if(!c||c.t!==b)out.push({...k,t:b});else{c.h=Math.max(c.h,k.h);c.l=Math.min(c.l,k.l);c.c2=k.c2;c.v+=k.v;c.tb+=k.tb;}}
+  return out.slice(0,-1); // closed candles only
+}
+function mvExplain(src,oi,btc,liqs,barMs){
+  const n=src.length;if(n<80)return[];
+  const avg=(a,b,f)=>{let t=0,c=0;for(let i=Math.max(0,a);i<b;i++){t+=f(src[i]);c++;}return c?t/c:0;};
+  const cand=[];
+  for(let a=60;a<n;a++){const atr=avg(a-50,a,k=>k.h-k.l);if(!atr)continue;
+    for(let len=1;len<=5&&a+len<=n;len++){const b=a+len-1,score=Math.abs(src[b].c2-src[a].o)/atr;if(score>=(len===1?2.2:3))cand.push({a,b,score,q:score/Math.sqrt(len),atr});}}
+  cand.sort((x,y)=>y.q-x.q);
+  const picked=[];for(const m of cand){if(picked.length>=10)break;if(!picked.some(q=>m.a<=q.b+2&&m.b>=q.a-2))picked.push(m);}
+  return picked.sort((x,y)=>y.a-x.a).map(m=>{
+    const{a,b,atr}=m,up=src[b].c2>src[a].o,why=[];
+    const pct=(src[b].c2/src[a].o-1)*100,leg=src.slice(a,b+1);
+    const volX=avg(a,b+1,k=>k.v)/(avg(a-30,a,k=>k.v)||1);
+    const tv=leg.reduce((t,k)=>t+k.v,0),buy=tv&&leg[0].tb!==undefined?leg.reduce((t,k)=>t+k.tb,0)/tv*100:null;
+    // swing points that existed before the move
+    const piv=(k,hi)=>{for(let j=1;j<=3;j++)if(hi?(src[k-j].h>=src[k].h||src[k+j].h>src[k].h):(src[k-j].l<=src[k].l||src[k+j].l<src[k].l))return false;return true;};
+    let swept=null,broke=null;
+    const start=up?Math.min(...src.slice(a-2,a+1).map(k=>k.l)):Math.max(...src.slice(a-2,a+1).map(k=>k.h));
+    for(let k=a-6;k>=Math.max(3,a-60);k--){
+      if(swept===null&&piv(k,!up)){const lv=up?src[k].l:src[k].h;
+        const untouched=src.slice(k+1,a-2).every(c=>up?c.l>=lv:c.h<=lv);
+        if(untouched&&(up?start<lv&&src[b].c2>lv:start>lv&&src[b].c2<lv))swept=lv;}
+      if(broke===null&&piv(k,up)){const lv=up?src[k].h:src[k].l;if(up?src[a].o<=lv&&src[b].c2>lv:src[a].o>=lv&&src[b].c2<lv)broke=lv;}
+    }
+    // did it start from an earlier unfilled gap?
+    let zone=null;
+    for(let k=a-3;k>=Math.max(2,a-100)&&!zone;k--){const x=src[k-2],z=src[k],lo=up?x.h:z.h,hi=up?z.l:x.l;
+      if(hi-lo<atr*.3)continue;
+      const whole=src.slice(k+1,a-2).every(c=>up?c.l>lo:c.h<hi);
+      if(whole&&(up?start<=hi&&start>=lo-atr*.3:start>=lo&&start<=hi+atr*.3))zone={lo,hi};}
+    let gap=null;for(let k=Math.max(2,a+1);k<=Math.min(n-1,b+1);k++){const lo=up?src[k-2].h:src[k].h,hi=up?src[k].l:src[k-2].l;if(hi-lo>=atr*.3&&(!gap||hi-lo>gap.hi-gap.lo))gap={lo,hi};}
+    let ob=null;for(let k=a;k>=a-4;k--)if(up?src[k].c2<src[k].o:src[k].c2>src[k].o){ob={lo:src[k].l,hi:src[k].h};break;}
+    // open interest change across the move
+    let dOI=null;if(oi&&oi.length){const at=t=>{let v=null;for(const o of oi){if(o.t<=t)v=o;else break;}return v&&t-v.t<=Math.max(barMs,3e5)*2?v.v:null;};const x=at(src[a].t),y=at(src[b].t+barMs);if(x&&y)dOI=(y/x-1)*100;}
+    let btcPct=null;if(btc){const x=btc.find(k=>k.t===src[a].t),y=btc.find(k=>k.t===src[b].t);if(x&&y)btcPct=(y.c2/x.o-1)*100;}
+    let liqUsd=0;(liqs||[]).forEach(e=>{if(e.t>=src[a].t&&e.t<src[b].t+barMs&&e.side===(up?'short':'long'))liqUsd+=e.usd;});
+    const tags=[];
+    if(swept!==null){tags.push('Stop hunt');why.push(`Price first ${up?'dipped under the old low':'spiked over the old high'} at ${fmtP(swept)}, triggering stops, then reversed.`);}
+    if(zone){tags.push('Gap reaction');why.push(`It turned at an earlier unfilled gap (${fmtP(zone.lo)}–${fmtP(zone.hi)}).`);}
+    why.push(volX>=1.8?`Volume was ${volX.toFixed(1)}× normal, so real size was behind it.`:volX<0.9?`Volume was only ${volX.toFixed(1)}× normal. A thin move, easier to reverse.`:`Volume was ordinary (${volX.toFixed(1)}× normal).`);
+    if(buy!==null)why.push((up?buy>=55:buy<=45)?`Aggressive ${up?'buyers':'sellers'} led: ${Math.round(up?buy:100-buy)}% of volume was market ${up?'buys':'sells'}.`:`Market buys were ${Math.round(buy)}% of volume, so no clear aggression ${up?'from buyers':'from sellers'}.`);
+    if(dOI!==null){const d=Math.abs(dOI).toFixed(1)+'%';
+      if(dOI>=0.5){tags.push(up?'New longs':'New shorts');why.push(`Open interest rose ${d}: new positions were opened.`);}
+      else if(dOI<=-0.5){tags.push(up?'Short covering':'Long exits');why.push(`Open interest fell ${d}: mostly ${up?'shorts':'longs'} closing or being liquidated.`);}
+      else why.push(`Open interest barely changed (${dOI>=0?'+':'−'}${d}).`);}
+    if(liqUsd>0){tags.push('Liquidations');why.push(`${fmtV(liqUsd)} of ${up?'shorts':'longs'} were liquidated during it (seen live).`);}
+    if(btcPct!==null){if(Math.sign(btcPct)===Math.sign(pct)&&Math.abs(btcPct)>=Math.max(.15,Math.abs(pct)*.35)){tags.unshift('With Bitcoin');why.push(`Bitcoin moved ${btcPct>=0?'+':''}${btcPct.toFixed(2)}% at the same time, so this was likely market-wide.`);}else why.push(`Bitcoin only moved ${btcPct>=0?'+':''}${btcPct.toFixed(2)}%, so this was mostly the coin itself.`);}
+    if(broke!==null){tags.push('Breakout');why.push(`It closed ${up?'above':'below'} ${fmtP(broke)}, breaking structure.`);}
+    if(ob)why.push(`Order block at the origin: ${fmtP(ob.lo)}–${fmtP(ob.hi)}.`);
+    if(gap)why.push(`It left a fair value gap at ${fmtP(gap.lo)}–${fmtP(gap.hi)}.`);
+    const clear=tags.length||volX>=1.8;
+    if(!clear)why.push('Nothing in the chart data clearly explains it. It could be news or a thin order book.');
+    return{t:src[a].t,end:src[b].t,up,pct,bars:b-a+1,title:tags.slice(0,2).join(' + ')||(volX>=1.8?'Volume push':'No clear trigger'),why};
+  });
+}
+const mvKey=()=>sym+'|'+chartInterval;
+async function mvLoad(){
+  const key=mvKey();if(MV.busy)return;MV.busy=true;
+  try{
+    const plan=tfPlan(chartInterval),S=sym.toUpperCase();
+    const period=['5m','15m','30m','1h','2h','4h','6h','12h','1d'].includes(plan.base)?plan.base:'5m';
+    const[src,oi,btc]=await Promise.all([mvKlines(S,plan),
+      mvJSON(`https://fapi.binance.com/futures/data/openInterestHist?symbol=${S}&period=${period}&limit=500`).then(d=>d.map(o=>({t:o.timestamp,v:+o.sumOpenInterest}))).catch(()=>null),
+      S==='BTCUSDT'?null:mvKlines('BTCUSDT',plan).catch(()=>null)]);
+    if(key===mvKey()){MV.list=mvExplain(src,oi,btc,liqEvents,plan.ms);MV.key=key;MV.err=false;MV.at=Date.now();}
+  }catch(e){MV.err=true;MV.at=Date.now();}
+  MV.busy=false;
+  if(logModalOpen&&logActiveTab==='moves')renderLogModal();
+}
+const mvHead=m=>`<div class="idea-h"><b>${m.up?'▲':'▼'} ${m.pct>=0?'+':''}${m.pct.toFixed(2)}% · ${m.title}</b></div><div class="lh-tap">${lhWhen(m.t)} · ${m.bars} candle${m.bars>1?'s':''}</div>`;
+function renderMoves(){
+  if(MV.key!==mvKey())return`<div class="idea-none">${MV.err?'Could not load market data. Retrying…':'Reading the chart…'}</div>`;
+  const name=sym.toUpperCase()+' · '+chartInterval;
+  if(!MV.list.length)return`<div class="idea-none">No unusually big moves on ${name} in the loaded candles.</div>`;
+  return`<div class="idea-x">${name} · biggest recent moves, newest first</div>`+MV.list.map((m,i)=>`<div class="idea mv-row ${m.up?'long':'short'}" data-i="${i}">${mvHead(m)}<ul>${m.why.map(w=>'<li>'+w+'</li>').join('')}</ul><div class="lh-tap">Tap to see it on the chart</div></div>`).join('')
+   +'<div class="idea-x">These are things that happened alongside each move, not proof of the cause. News is not checked.</div>';
+}
+function mvOpen(){logActiveTab='moves';document.querySelectorAll('.log-tab').forEach(b=>b.classList.toggle('active',b.dataset.tab==='moves'));openLogModal();if(MV.key!==mvKey())mvLoad();}
+function mvTick(){
+  const card=document.getElementById('mv-card'),key=mvKey();
+  if(MV.carded&&MV.carded!==key)card.style.display='none';
+  const stale=MV.key!==key?Date.now()-MV.at>(MV.err?8000:0):Date.now()-MV.at>Math.min(Math.max(ivMs(chartInterval),30000),120000);
+  if(stale&&livePrice&&!document.hidden)mvLoad();
+  if(MV.key===key&&MV.carded!==key&&MV.list.length){ // one summary card each time a chart is opened
+    MV.carded=key;const m=MV.list[0];
+    card.innerHTML=`<div class="idea ${m.up?'long':'short'}">${mvHead(m)}<div>${m.why.slice(0,2).join(' ')}</div><div class="mv-btns"><button id="mv-all">All moves</button><button id="mv-x">Close</button></div></div>`;
+    card.style.display='block';
+    document.getElementById('mv-x').onclick=()=>{card.style.display='none';};
+    document.getElementById('mv-all').onclick=()=>{card.style.display='none';mvOpen();};
+  }
+}
+(function(){
+  const b=document.getElementById('lh-mv'),card=document.getElementById('mv-card');
+  [b,card].forEach(el=>['pointerdown','mousedown','touchstart','click'].forEach(ev=>el.addEventListener(ev,e=>e.stopPropagation(),{passive:true})));
+  b.addEventListener('click',()=>{card.style.display='none';mvOpen();});
+  document.getElementById('log-content').addEventListener('click',e=>{const r=e.target.closest('.mv-row');if(!r)return;const m=MV.list[+r.dataset.i];if(!m)return;
+    const i=candles.findIndex(c=>c.t===m.t);if(i<0){alert('That move is older than the candles on the chart.');return;}
+    viewEnd=Math.max(0,candles.length-i-Math.round(viewN/2));closeLogModal();scheduleDraw();});
+  setInterval(mvTick,1500);
 })();
 </script>
 <script>if('serviceWorker' in navigator&&location.protocol.startsWith('http')){window.addEventListener('load',()=>{try{navigator.serviceWorker.register('sw.js').catch(()=>{});}catch(e){}});}</script>
