@@ -1660,6 +1660,24 @@ function lhFindSetups(src,price){
     let atr=0,body=0,c=0;for(let i=Math.max(1,last-50);i<last;i++){atr+=s[i].h-s[i].l;body+=Math.abs(s[i].c2-s[i].o);c++;}atr/=c;body/=c;
     const piv=(k,hi)=>{for(let j=1;j<=LB;j++){if(hi?(s[k-j].h>=s[k].h||s[k+j].h>s[k].h):(s[k-j].l<=s[k].l||s[k+j].l<s[k].l))return false;}return true;};
     const H=[],L=[],out=[];for(let k=LB;k<last-LB;k++){if(piv(k,true))H.push(k);if(piv(k,false))L.push(k);}
+    // Double bottom rejection (double top when flipped): enter as soon as the second test is rejected
+    {const i=last-1;let m=i;for(let q=i-2;q<i;q++)if(s[q].l<s[m].l)m=q;
+      for(let a=L.length-1;a>=0;a--){const P=L[a],lv=s[P].l,ext=s[m].l;
+        if(i-P>60)break;
+        if(m-P<6||ext>lv+atr*.25||ext<lv-atr*2)continue;
+        const ok=q=>s[q].c2>s[q].o&&s[q].c2>Math.max(lv,ext+atr*.5);
+        if(!ok(i))continue;
+        let used=false;for(let q=m;q<i;q++)if(ok(q))used=true;if(used)continue;
+        let j=m;while(j>P+1&&s[j].l<lv+atr*.25)j--; // j = last candle before the second test began
+        let neck=-Infinity,clean=true;for(let q=P+1;q<=j;q++){neck=Math.max(neck,s[q].h);if(s[q].l<lv)clean=false;}
+        if(!clean||neck-lv<atr*2)continue;
+        const stop=ext-atr*.25;let tgt=neck;
+        if((tgt-px)/(px-stop)<1.5)for(let q=Math.max(0,P-20);q<=i;q++)tgt=Math.max(tgt,s[q].h); // neckline too close: aim for the last swing beyond it
+        const rr=(tgt-px)/(px-stop);
+        if(px>stop&&rr>=1.5)out.push({kind:'double',state:'go',lo:ext,hi:lv,entry:px,stop,target:tgt,rr,fvg:false,t:s[i].t,brk:tgt,low:ext,prevLow:lv,gapLo:null,gapHi:null});
+        break;
+      }
+    }
     for(let i=Math.max(LB*4,last-60);i<last;i++){
       const hs=H.filter(k=>k+LB<i);if(hs.length<2)continue;
       const h=hs[hs.length-1],ph=hs[hs.length-2];
@@ -1704,7 +1722,7 @@ function lhBeep(){try{const a=lhAudio;if(!a)return;a.resume();[0,.22,.44].forEac
 function lhAlert(z){
   const el=document.getElementById('lh-alert'),name=sym.toUpperCase()+' · '+chartInterval;
   el.className='show '+(z.dir==='LONG'?'long':'short');
-  el.innerHTML=`<b>${z.dir==='LONG'?'▲':'▼'} GO ${z.dir} — ${name}</b><span>${z.kind==='breaker'?'Breaker block'+(z.fvg?' + FVG':''):'Reversal: CHoCH + FVG / order block'}${lhNY()?' · NY kill zone':''}</span><span>Entry ${fmtP(z.entry)} · Stop ${fmtP(z.stop)} · Target ${fmtP(z.target)} · ${z.rr.toFixed(1)}R</span><button id="lh-alert-why">Why this trade?</button><button id="lh-alert-x">OK</button>`;
+  el.innerHTML=`<b>${z.dir==='LONG'?'▲':'▼'} GO ${z.dir} — ${name}</b><span>${z.kind==='double'?(z.dir==='LONG'?'Double bottom':'Double top')+' rejection':z.kind==='breaker'?'Breaker block'+(z.fvg?' + FVG':''):'Reversal: CHoCH + FVG / order block'}${lhNY()?' · NY kill zone':''}</span><span>Entry ${fmtP(z.entry)} · Stop ${fmtP(z.stop)} · Target ${fmtP(z.target)} · ${z.rr.toFixed(1)}R</span><button id="lh-alert-why">Why this trade?</button><button id="lh-alert-x">OK</button>`;
   document.getElementById('lh-alert-why').onclick=()=>{el.className='';lhOpenIdeas();};
   document.getElementById('lh-alert-x').onclick=()=>{el.className='';};
   lhBeep();
@@ -1714,10 +1732,15 @@ function renderIdeas(){
   const src=zoneSource(),tail=src&&src[src.length-1];
   if(zoneBase.length<60||!livePrice||!tail||Date.now()-tail.t>ivMs(chartInterval)*2)return'<div class="idea-none">Waiting for live data…</div>';
   const list=lhFindSetups(src,livePrice).slice(0,3),name=sym.toUpperCase()+' · '+chartInterval;
-  if(!list.length)return`<div class="idea-none"><b>No trade on ${name} right now.</b><br>Looking for a CHoCH with a fair value gap after a double bottom / top, or a sweep and structure shift that leaves a breaker block. Sitting out is fine.</div>`;
+  if(!list.length)return`<div class="idea-none"><b>No trade on ${name} right now.</b><br>Looking for a CHoCH with a fair value gap after a double bottom / top, a sweep and structure shift that leaves a breaker block, or a rejected double top / bottom. Sitting out is fine.</div>`;
   return list.map(z=>{const L=z.dir==='LONG',go=z.state==='go',when=new Date(z.t).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
     const why=[];
-    if(z.kind==='breaker'){
+    if(z.kind==='double'){
+      why.push(`First ${L?'bottom':'top'} at ${fmtP(z.prevLow)}.`);
+      why.push(`Price tested it again, reaching ${fmtP(z.low)}.`);
+      why.push(`The ${when} candle closed back ${L?'above':'below'} the first ${L?'bottom':'top'}: the level was rejected.`);
+      why.push(`Target is the neckline or last swing at ${fmtP(z.brk)}. This is an early entry, so it fails when the trend pushes straight through.`);
+    }else if(z.kind==='breaker'){
       why.push(`Price swept the old ${L?'low':'high'} at ${fmtP(z.prevLow)} (reached ${fmtP(z.low)}), taking the stops resting there.`);
       why.push(`It then closed ${L?'above':'below'} ${fmtP(z.brk)} on the ${when} candle: a structure shift ${L?'up':'down'}.`);
       why.push(`The block that failed, ${fmtP(z.lo)}–${fmtP(z.hi)}, is now a breaker and may act as ${L?'support':'resistance'}.`);
@@ -1728,7 +1751,7 @@ function renderIdeas(){
       why.push(`The move left a fair value gap at ${fmtP(z.gapLo)}–${fmtP(z.gapHi)}.`);
       why.push(`Entry zone ${fmtP(z.lo)}–${fmtP(z.hi)} runs from the order block up to that gap${L?'':' (mirrored for a short)'}.`);
     }
-    why.push(go?`Price is back in the zone now.`:`Price has not come back to the zone yet. Wait; don't chase.`);
+    if(z.kind!=='double')why.push(go?`Price is back in the zone now.`:`Price has not come back to the zone yet. Wait; don't chase.`);
     const risk=Math.abs((go?z.entry:(L?z.hi:z.lo))-z.stop),rr=Math.abs(z.target-(go?z.entry:(L?z.hi:z.lo)))/risk;
     return`<div class="idea ${L?'long':'short'}"><div class="idea-h"><b>${L?'▲ LONG':'▼ SHORT'} · ${name}</b><span>${go?'✅ Ready':'⏳ Watch'}</span></div>
       <div class="idea-lv"><span>${go?'Entry':'Entry from'}<b>${fmtP(go?z.entry:(L?z.hi:z.lo))}</b></span><span>Stop<b>${fmtP(z.stop)}</b></span><span>Target<b>${fmtP(z.target)}</b></span><span>R/R<b>${rr.toFixed(1)}</b></span></div>
@@ -1780,8 +1803,9 @@ function renderPast(){
   const head=`<div class="idea-x">${name} · last ${src.length} candles, since ${lhWhen(src[0].t)}</div>`;
   if(!lhPast.length)return head+'<div class="idea-none">No trades matched the rules in this stretch.</div>';
   return head+`<div class="idea idea-sum"><div class="idea-lv"><span>Trades<b>${lhPast.length}</b></span><span>Won / lost<b>${w} / ${l}</b></span><span>Win rate<b>${w+l?Math.round(w/(w+l)*100)+'%':'—'}</b></span><span>Net of fees<b style="color:${net>=0?'#2de0b8':'#ff5d7e'}">${fmtR(net,1)}</b></span></div></div>`
+   +[['double','Double top / bottom'],['breaker','Breaker block'],['reversal','CHoCH + FVG']].map(([k,lab])=>{const g=lhPast.filter(t=>t.kind===k),gw=g.filter(t=>t.result==='win').length,gl=g.filter(t=>t.result==='loss').length;return`<div class="idea-x">${lab}: ${g.length} trades · ${gw} won / ${gl} lost · ${fmtR(g.reduce((a,t)=>a+t.r,0),1)}</div>`;}).join('')
    +lhPast.map((t,i)=>`<div class="idea lh-row ${t.dir==='LONG'?'long':'short'}" data-i="${i}"><div class="idea-h"><b>${t.dir==='LONG'?'▲':'▼'} ${t.dir} · ${lhWhen(t.at)}</b><span>${t.result==='win'?'✅ '+fmtR(t.r,1):t.result==='loss'?'❌ '+fmtR(t.r,1):'⏳ Still open'}</span></div>
-     <div>${t.kind==='breaker'?'Sweep + breaker block':'CHoCH + FVG / order block'} · Entry ${fmtP(t.entry)} · Stop ${fmtP(t.stop)} · Target ${fmtP(t.target)}</div><div class="lh-tap">Tap to see it on the chart</div></div>`).join('')
+     <div>${t.kind==='double'?(t.dir==='LONG'?'Double bottom':'Double top')+' rejection':t.kind==='breaker'?'Sweep + breaker block':'CHoCH + FVG / order block'} · Entry ${fmtP(t.entry)} · Stop ${fmtP(t.stop)} · Target ${fmtP(t.target)}</div><div class="lh-tap">Tap to see it on the chart</div></div>`).join('')
    +'<div class="idea-x">1R = the amount risked to the stop. Fees assumed 0.1% round trip; slippage and funding not included. Past results do not predict future ones.</div>';
 }
 function lhShowTrade(t){
