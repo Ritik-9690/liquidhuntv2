@@ -753,6 +753,10 @@ body{background:radial-gradient(900px 420px at 0% -8%,rgba(139,92,246,.16),trans
 #mv-card .idea{box-shadow:0 8px 30px rgba(0,0,0,.6)}
 .mv-btns{display:flex;gap:8px;margin-top:8px}.mv-btns button{flex:1;padding:7px;border-radius:8px;border:1px solid #2b3a5c;background:#1a2440;color:#fff;font:700 11px var(--font-ui)}
 .idea ul{margin:8px 0 0;padding-left:18px}
+.sort-row{display:flex;gap:4px;margin-bottom:6px;flex-shrink:0}
+.sort-row button{flex:1;padding:6px 0;border-radius:7px;border:1px solid var(--border2);background:var(--surface3);color:var(--text3);font:700 10px var(--font-ui);cursor:pointer;white-space:nowrap}
+.sort-row button.on{border-color:#f0b90b;color:#f0b90b;background:rgba(240,185,11,.1)}
+.sort-note{font:10px var(--font-ui);color:var(--text3);margin-bottom:6px;flex-shrink:0}.sort-note:empty{display:none}
 </style>
 
 <div id="hdr">
@@ -766,6 +770,9 @@ body{background:radial-gradient(900px 420px at 0% -8%,rgba(139,92,246,.16),trans
     <div class="coin-panel" id="coin-panel">
       <div class="coin-panel-hdr"><span class="coin-panel-title">⬡ All Binance PERP · USDT</span><span class="coin-panel-count" id="coin-panel-count">Loading…</span></div>
       <div class="coin-search-wrap"><span class="coin-search-icon">🔍</span><input type="text" id="coin-search" placeholder="Search any coin…" autocomplete="off"></div>
+      <div class="sort-row" id="sort-row"><button type="button" data-s="vol" class="on">Volume</button><button type="button" data-s="4h">4H</button><button type="button" data-s="12h">12H</button><button type="button" data-s="1d">1D</button><button type="button" data-s="1w">1W</button><button type="button" data-s="1m">1M</button></div>
+      <div class="sort-row" id="dir-row" style="display:none"><button type="button" data-d="up" class="on">▲ Gainers</button><button type="button" data-d="down">▼ Losers</button></div>
+      <div class="sort-note" id="sort-note"></div>
       <div class="coin-grid-scroll" id="coin-grid"><div class="coin-loading" style="grid-column:1/-1">Loading all pairs from Binance…</div></div>
     </div>
   </div>
@@ -1195,8 +1202,65 @@ async function loadAllBinancePairs(){
   }catch(e){console.error('Pairs load failed:',e);loadFallbackCoins();}
 }
 function loadFallbackCoins(){const fb=[{sym:'btcusdt',base:'BTC',display:'BTC/USDT',vol24h:0},{sym:'ethusdt',base:'ETH',display:'ETH/USDT',vol24h:0},{sym:'solusdt',base:'SOL',display:'SOL/USDT',vol24h:0},{sym:'bnbusdt',base:'BNB',display:'BNB/USDT',vol24h:0},{sym:'xrpusdt',base:'XRP',display:'XRP/USDT',vol24h:0},{sym:'dogeusdt',base:'DOGE',display:'DOGE/USDT',vol24h:0},{sym:'1000pepeusdt',base:'PEPE',display:'PEPE/USDT',vol24h:0},{sym:'wifusdt',base:'WIF',display:'WIF/USDT',vol24h:0},{sym:'suiusdt',base:'SUI',display:'SUI/USDT',vol24h:0},{sym:'linkusdt',base:'LINK',display:'LINK/USDT',vol24h:0}];ALL_COINS=fb;coinPrices={};ALL_COINS.forEach(c=>coinPrices[c.sym]=0);coinsLoaded=true;renderCoinGrid(ALL_COINS);const countEl=document.getElementById('coin-panel-count');if(countEl)countEl.textContent=`${ALL_COINS.length} pairs (offline)`;}
-function renderCoinGrid(coins){const grid=document.getElementById('coin-grid');if(!grid)return;if(!coins.length){grid.innerHTML=`<div style="grid-column:1/-1;text-align:center;padding:12px;color:var(--text3);font-family:var(--font-ui);font-size:11px">No results</div>`;return;}grid.innerHTML=coins.map(coin=>{const px=coinPrices[coin.sym]||0,volStr=coin.vol24h>1e9?'$'+(coin.vol24h/1e9).toFixed(1)+'B':coin.vol24h>1e6?'$'+(coin.vol24h/1e6).toFixed(0)+'M':'';return`<div class="coin-item${coin.sym===sym?' active':''}" data-sym="${coin.sym}"><span class="coin-item-sym">${coin.base}</span><span class="coin-item-vol" id="cpx-${coin.sym}">${px>0?'$'+fPS(px):volStr}</span></div>`;}).join('');grid.querySelectorAll('.coin-item').forEach(item=>{item.addEventListener('click',()=>{selectCoin(item.dataset.sym);closeCoinPanel();});});}
-function openCoinPanel(){document.getElementById('coin-btn').classList.add('open');document.getElementById('coin-panel').classList.add('open');setTimeout(()=>{const s=document.getElementById('coin-search');if(s){s.value='';s.focus();}renderCoinGrid(ALL_COINS);},50);}
+function renderCoinGrid(coins){const grid=document.getElementById('coin-grid');if(!grid)return;coins=csApply(coins);if(!coins.length){grid.innerHTML=`<div style="grid-column:1/-1;text-align:center;padding:12px;color:var(--text3);font-family:var(--font-ui);font-size:11px">No results</div>`;return;}grid.innerHTML=coins.map(coin=>{const px=coinPrices[coin.sym]||0,volStr=coin.vol24h>1e9?'$'+(coin.vol24h/1e9).toFixed(1)+'B':coin.vol24h>1e6?'$'+(coin.vol24h/1e6).toFixed(0)+'M':'';return`<div class="coin-item${coin.sym===sym?' active':''}" data-sym="${coin.sym}"><span class="coin-item-sym">${coin.base}</span>${csCell(coin,px,volStr)}</div>`;}).join('');grid.querySelectorAll('.coin-item').forEach(item=>{item.addEventListener('click',()=>{selectCoin(item.dataset.sym);closeCoinPanel();});});}
+// ── Coin list sorting by % change
+const CS={sort:'vol',dir:'up',data:{},busy:{}};
+const CS_RANGE={'4h':['15m',16],'12h':['15m',48],'1w':['1h',168],'1m':['4h',180]};
+const CS_MIN_VOL=1e6; // skip very thin pairs when ranking moves
+function csPct(c){const d=CS.data[CS.sort];return d?d.map[c.sym]:undefined;}
+function csApply(coins){
+  if(CS.sort==='vol')return coins;
+  const k=CS.dir==='up'?-1:1;
+  return coins.filter(c=>csPct(c)!==undefined).sort((a,b)=>k*(csPct(a)-csPct(b)));
+}
+function csCell(coin,px,volStr){
+  if(CS.sort==='vol')return`<span class="coin-item-vol" id="cpx-${coin.sym}">${px>0?'$'+fPS(px):volStr}</span>`;
+  const v=csPct(coin);return`<span class="coin-item-vol" style="color:${v>=0?'#2de0b8':'#ff5d7e'};font-weight:700">${v>=0?'+':''}${v.toFixed(1)}%</span>`;
+}
+function csRedraw(){
+  const q=document.getElementById('coin-search').value.toLowerCase().trim();
+  renderCoinGrid(q?ALL_COINS.filter(c=>c.base.toLowerCase().includes(q)||c.sym.includes(q)):ALL_COINS);
+  const n=document.getElementById('sort-note'),d=CS.data[CS.sort];
+  n.textContent=CS.sort==='vol'?'':CS.busy[CS.sort]?CS.busy[CS.sort]:d?(d.failed?`${d.failed} coins did not load. Tap again in a minute. `:'')+'Pairs with $1M+ daily volume':'';
+}
+async function csLoad(per){
+  const old=CS.data[per];if(CS.busy[per]||(old&&!old.failed&&Date.now()-old.at<300000))return;
+  CS.busy[per]='Loading…';const map={};let failed=0;
+  try{
+    const list=ALL_COINS.filter(c=>c.vol24h>=CS_MIN_VOL);
+    if(per==='1d'){
+      const r=await fetch('https://fapi.binance.com/fapi/v1/ticker/24hr');if(!r.ok)throw 0;
+      const t={};(await r.json()).forEach(x=>t[x.symbol.toLowerCase()]=+x.priceChangePercent);
+      list.forEach(c=>{if(Number.isFinite(t[c.sym]))map[c.sym]=t[c.sym];});
+      CS.data[per]={map,at:Date.now(),failed:0};
+    }else{
+      const[iv,lim]=CS_RANGE[per];let done=0,limited=false;CS.data[per]={map,at:Date.now(),failed:0};
+      // 10 at a time with a pause, to stay inside Binance's request limit
+      for(let i=0;i<list.length&&!limited;i+=10){
+        await Promise.all(list.slice(i,i+10).map(async c=>{try{
+          const r=await fetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${c.sym.toUpperCase()}&interval=${iv}&limit=${lim}`);
+          if(r.status===429||r.status===418){limited=true;throw 0;}if(!r.ok)throw 0;
+          const k=await r.json();done++;
+          if(k.length<lim*.9)return; // listed too recently for this period
+          map[c.sym]=(+k[k.length-1][4]/+k[0][1]-1)*100;
+        }catch(e){failed++;}}));
+        CS.busy[per]=`Loading ${Math.min(i+10,list.length)} of ${list.length}…`;if(CS.sort===per)csRedraw();
+        await new Promise(res=>setTimeout(res,700));
+      }
+      if(limited)failed=list.length-Object.keys(map).length;
+      CS.data[per]={map,at:Date.now(),failed};
+    }
+  }catch(e){CS.data[per]={map,at:0,failed:ALL_COINS.length};}
+  CS.busy[per]='';if(CS.sort===per)csRedraw();
+}
+['sort-row','dir-row'].forEach(id=>document.getElementById(id).addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
+  if(b.dataset.s){CS.sort=b.dataset.s;document.getElementById('dir-row').style.display=CS.sort==='vol'?'none':'flex';if(CS.sort!=='vol')csLoad(CS.sort);}
+  else CS.dir=b.dataset.d;
+  csRedraw();document.getElementById('coin-grid').scrollTop=0;
+}));
+function openCoinPanel(){document.getElementById('coin-btn').classList.add('open');document.getElementById('coin-panel').classList.add('open');setTimeout(()=>{const s=document.getElementById('coin-search');if(s){s.value='';s.focus();}renderCoinGrid(ALL_COINS);if(CS.sort!=='vol')csLoad(CS.sort);csRedraw();},50);}
 function closeCoinPanel(){document.getElementById('coin-btn').classList.remove('open');document.getElementById('coin-panel').classList.remove('open');}
 document.getElementById('coin-btn').addEventListener('click',e=>{e.stopPropagation();document.getElementById('coin-panel').classList.contains('open')?closeCoinPanel():openCoinPanel();});
 document.addEventListener('click',e=>{if(!document.getElementById('coin-dropdown').contains(e.target)&&!document.getElementById('coin-panel').contains(e.target))closeCoinPanel();});
